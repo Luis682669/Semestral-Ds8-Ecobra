@@ -1,481 +1,357 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>EcoObra OS | Dashboard MQTT en Vivo</title>
-  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EcoObra IoT — Panel de Control (Grupo g1)</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
     :root {
-      --neon: #38bdf8;
-      --bg-glow: rgba(56, 189, 248, 0.18);
+      --bg: #0b1120; --surface: #111827; --card: #1e293b; --border: #334155;
+      --text: #f8fafc; --muted: #94a3b8;
+      --green: #22c55e; --yellow: #eab308; --red: #ef4444; --blue: #3b82f6; --purple: #a855f7;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; }
+    .container { max-width: 1360px; margin: 0 auto; }
 
-    @keyframes gridMove {
-      0% { background-position: 0 0, 0 0; }
-      100% { background-position: 0 40px, 40px 0; }
+    header {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;
+      background: var(--surface); border: 1px solid var(--border); padding: 16px 20px;
+      border-radius: 14px; margin-bottom: 18px;
     }
-    @keyframes radarSpin {
-      100% { transform: rotate(360deg); }
-    }
-    @keyframes pulseNeon {
-      0%, 100% { box-shadow: 0 0 12px var(--bg-glow), inset 0 0 8px var(--bg-glow); }
-      50% { box-shadow: 0 0 25px var(--bg-glow), inset 0 0 15px var(--bg-glow); }
-    }
-    @keyframes redStrobe {
-      0%, 100% { box-shadow: inset 0 0 0px rgba(239,68,68,0); }
-      50% { box-shadow: inset 0 0 60px rgba(239,68,68,0.45); }
-    }
-    @keyframes shake {
-      0%, 100% { transform: translateX(0); }
-      25% { transform: translateX(-4px); }
-      75% { transform: translateX(4px); }
-    }
-    @keyframes eqBounce {
-      0%, 100% { height: 6px; }
-      50% { height: 22px; }
-    }
+    h1 { margin: 0; font-size: 1.35rem; }
+    .sub { color: var(--muted); font-size: 0.85rem; margin-top: 4px; display: flex; gap: 14px; flex-wrap: wrap; }
+    .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+    .dot-ok { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .dot-err { background: var(--red); }
 
-    body {
-      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-      background-color: #03090e;
-      background-image:
-        linear-gradient(rgba(56, 189, 248, 0.06) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(56, 189, 248, 0.06) 1px, transparent 1px);
-      background-size: 40px 40px;
-      animation: gridMove 3s linear infinite;
-      color: #f1f5f9;
-      min-height: 100vh;
-      padding: 16px;
-      transition: background-color 0.4s ease;
-    }
-    body.critico {
-      --neon: #ef4444;
-      --bg-glow: rgba(239, 68, 68, 0.3);
-      animation: gridMove 1.5s linear infinite, redStrobe 1s infinite;
-    }
-    body.alerta {
-      --neon: #f59e0b;
-      --bg-glow: rgba(245, 158, 11, 0.25);
-    }
+    .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge { padding: 6px 14px; border-radius: 999px; font-weight: 700; font-size: 0.82rem; border: 1px solid transparent; }
+    .ONLINE, .SEGURO, .INFO { background: rgba(34,197,94,.16); color: var(--green); border-color: rgba(34,197,94,.5); }
+    .SIN_DATOS, .ALERTA, .ADVERTENCIA { background: rgba(234,179,8,.16); color: var(--yellow); border-color: rgba(234,179,8,.5); }
+    .OFFLINE, .CRITICO, .PANICO { background: rgba(239,68,68,.16); color: var(--red); border-color: rgba(239,68,68,.5); }
 
-    .container {
-      max-width: 520px;
-      margin: 0 auto;
-    }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+    .card-muted { opacity: 0.65; border-style: dashed; }
+    .card-title { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 8px; }
+    .kpi-value { font-size: 1.95rem; font-weight: 700; line-height: 1.1; }
+    .kpi-unit { font-size: 0.9rem; color: var(--muted); font-weight: 500; }
+    .kpi-meta { color: var(--muted); font-size: 0.78rem; margin-top: 8px; }
+    .bar-bg { height: 7px; background: #0f172a; border-radius: 99px; margin-top: 10px; overflow: hidden; }
+    .bar-fill { height: 100%; width: 0%; transition: width 0.35s ease, background 0.35s ease; background: var(--green); }
 
-    /* Encabezado con Radar Sonar y Estado MQTT */
-    .header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background: rgba(10, 25, 36, 0.88);
-      border: 1px solid var(--neon);
-      border-radius: 18px;
-      padding: 14px 18px;
-      margin-bottom: 14px;
-      backdrop-filter: blur(12px);
-      animation: pulseNeon 3s infinite;
-    }
-    .brand { display: flex; align-items: center; gap: 12px; }
-    .radar {
-      width: 42px; height: 42px;
-      border-radius: 50%;
-      border: 2px solid var(--neon);
-      position: relative;
-      overflow: hidden;
-      background: radial-gradient(circle, rgba(56,189,248,0.2) 0%, transparent 70%);
-    }
-    .radar::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      background: conic-gradient(from 0deg, transparent 70%, var(--neon) 100%);
-      animation: radarSpin 2s linear infinite;
-      border-radius: 50%;
-    }
-    .title h1 { font-size: 1.2rem; letter-spacing: 1px; color: #fff; text-shadow: 0 0 10px var(--neon); }
-    .conn-line { font-size: 0.75rem; color: #94a3b8; display: flex; align-items: center; gap: 6px; margin-top: 3px; }
-    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: #f59e0b; box-shadow: 0 0 8px #f59e0b; }
-    .dot.online { background: #10b981; box-shadow: 0 0 10px #10b981; }
-    .dot.offline { background: #ef4444; box-shadow: 0 0 10px #ef4444; }
+    .middle-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px; margin-bottom: 18px; }
+    .tables-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; }
+    @media (max-width: 960px) { .middle-grid, .tables-grid { grid-template-columns: 1fr; } }
 
-    /* Banner de Estado y Actuador */
-    .status-banner {
-      background: rgba(12, 28, 40, 0.9);
-      border: 1px solid var(--neon);
-      border-radius: 16px;
-      padding: 14px;
-      margin-bottom: 14px;
-      text-align: center;
-    }
-    .status-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-top: 8px;
-      align-items: center;
-    }
-    .badge {
-      display: inline-block;
-      padding: 7px 20px;
-      border-radius: 50px;
-      font-weight: 800;
-      font-size: 1.05rem;
-      letter-spacing: 1.5px;
-      text-transform: uppercase;
-    }
-    .b-seguro { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid #10b981; box-shadow: 0 0 15px rgba(16,185,129,0.35); }
-    .b-alerta { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid #f59e0b; box-shadow: 0 0 15px rgba(245,158,11,0.35); }
-    .b-critico { background: rgba(239, 68, 68, 0.25); color: #f87171; border: 1px solid #ef4444; box-shadow: 0 0 20px rgba(239,68,68,0.6); animation: shake 0.4s infinite; }
+    .chart-wrap { position: relative; height: 280px; width: 100%; }
+    .controls-stack { display: flex; flex-direction: column; gap: 12px; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    button { border: none; padding: 9px 13px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.84rem; color: #fff; background: var(--blue); }
+    button:hover { opacity: 0.9; }
+    .btn-on { background: var(--purple); }
+    .btn-off { background: #475569; }
+    .btn-auto { background: #16a34a; }
+    .btn-panic { background: var(--red); }
 
-    /* Tarjetas de Sensores */
-    .card {
-      background: rgba(11, 24, 35, 0.82);
-      border: 1px solid rgba(56, 189, 248, 0.25);
-      border-radius: 18px;
-      padding: 15px 18px;
-      margin-bottom: 13px;
-      backdrop-filter: blur(10px);
-      transition: transform 0.25s ease, border-color 0.3s ease;
-    }
-    .card:hover { transform: translateY(-2px); border-color: var(--neon); }
-    .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
-    .sensor-name { font-size: 0.78rem; color: #94a3b8; text-transform: uppercase; letter-spacing: 1.1px; font-weight: 600; }
-    .val-row { display: flex; align-items: baseline; justify-content: space-between; margin: 6px 0 10px; }
-    .val { font-size: 2.2rem; font-weight: 800; color: #fff; text-shadow: 0 0 12px rgba(56,189,248,0.35); }
-    .unit { font-size: 0.92rem; color: var(--neon); font-weight: 600; margin-left: 4px; }
-    .sub-pill { background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.3); padding: 4px 10px; border-radius: 8px; font-size: 0.78rem; color: #bae6fd; }
+    .input-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .input-group label { color: var(--muted); font-size: 0.83rem; min-width: 142px; }
+    input[type="number"] { padding: 7px 10px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; width: 82px; font-weight: 600; }
+    #feedbackOrden { min-height: 18px; font-size: 0.83rem; font-weight: 600; }
 
-    .bar-bg { width: 100%; height: 8px; background: #0f172a; border-radius: 10px; overflow: hidden; }
-    .bar-fill {
-      height: 100%;
-      width: 10%;
-      border-radius: 10px;
-      background: linear-gradient(90deg, #0ea5e9, #10b981, #f59e0b, #ef4444);
-      background-size: 200% 100%;
-      transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-      box-shadow: 0 0 10px var(--neon);
-    }
-
-    .fan-icon { animation: radarSpin 3s linear infinite; width: 22px; height: 22px; stroke: #38bdf8; }
-    .eq { display: flex; align-items: flex-end; gap: 3px; height: 20px; }
-    .eq span { width: 4px; background: #38bdf8; border-radius: 2px; animation: eqBounce 0.8s infinite ease-in-out; }
-    .eq span:nth-child(2) { animation-delay: 0.2s; }
-    .eq span:nth-child(3) { animation-delay: 0.4s; }
-
-    /* Controles de Órdenes MQTT */
-    .controls-row {
-      display: flex;
-      gap: 8px;
-      margin-top: 10px;
-    }
-    .input-umbral {
-      flex: 1;
-      background: #07131d;
-      border: 1px solid rgba(56, 189, 248, 0.4);
-      color: #fff;
-      padding: 9px 12px;
-      border-radius: 10px;
-      font-size: 0.9rem;
-      outline: none;
-    }
-    .btn-cmd {
-      background: rgba(56, 189, 248, 0.18);
-      border: 1px solid #38bdf8;
-      color: #e0f2fe;
-      padding: 9px 14px;
-      border-radius: 10px;
-      font-weight: 700;
-      font-size: 0.82rem;
-      cursor: pointer;
-      transition: 0.2s;
-    }
-    .btn-cmd:hover { background: #38bdf8; color: #03090e; }
-    .btn-reset {
-      width: 100%;
-      padding: 11px;
-      border-radius: 10px;
-      border: 1px solid #ef4444;
-      background: rgba(239, 68, 68, 0.22);
-      color: #fca5a5;
-      font-weight: 800;
-      letter-spacing: 1px;
-      cursor: pointer;
-      margin-top: 10px;
-      transition: 0.2s;
-    }
-    .btn-reset:hover { background: #ef4444; color: #fff; }
-
-    /* Osciloscopio */
-    canvas { width: 100%; height: 105px; display: block; margin-top: 8px; }
-    .legend { display: flex; justify-content: center; gap: 16px; font-size: 0.75rem; color: #94a3b8; margin-top: 6px; }
-    .legend span::before { content: '● '; }
-    .l-polvo::before { color: #38bdf8; }
-    .l-gas::before { color: #a855f7; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; margin-top: 8px; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); }
+    .pill { padding: 3px 7px; border-radius: 6px; font-size: 0.72rem; font-weight: 700; display: inline-block; }
   </style>
 </head>
 <body>
   <div class="container">
-    <!-- Header -->
-    <div class="header">
-      <div class="brand">
-        <div class="radar"></div>
-        <div class="title">
-          <h1>ECOOBRA OS</h1>
-          <div class="conn-line">
-            <i id="connDot" class="dot"></i>
-            <span id="connText">CONECTANDO A BROKER MQTT...</span>
-          </div>
+    <header>
+      <div>
+        <h1>EcoObra IoT — Monitoreo Ambiental en Obra (Grupo g1)</h1>
+        <div class="sub">
+          <span><span id="dotMqtt" class="dot dot-err"></span><span id="txtMqtt">MQTT: conectando...</span></span>
+          <span><span id="dotDb" class="dot dot-err"></span><span id="txtDb">PostgreSQL: verificando...</span></span>
+          <span id="txtRechazados">Rechazadas: 0</span>
         </div>
       </div>
-      <div id="clock" style="font-family: monospace; font-size: 0.9rem; color: #38bdf8;">00:00:00</div>
-    </div>
+      <div class="badges">
+        <span id="badgeEstado" class="badge OFFLINE">OFFLINE</span>
+        <span id="badgeNivel" class="badge SEGURO">SEGURO</span>
+      </div>
+    </header>
 
-    <!-- Estado General y Actuador -->
-    <div class="status-banner">
-      <div class="sensor-name">Estado del Nodo y Actuador</div>
-      <div class="status-grid">
-        <div>
-          <div style="font-size:0.72rem; color:#94a3b8; margin-bottom:4px;">NIVEL AMBIENTAL</div>
-          <div id="badge" class="badge b-seguro">SEGURO</div>
+    <section class="kpi-grid">
+      <div class="card">
+        <div class="card-title">Polvo PM2.5 (PMS5003)</div>
+        <div class="kpi-value"><span id="valPolvo">--</span> <span class="kpi-unit">µg/m³</span></div>
+        <div class="bar-bg"><div id="barPolvo" class="bar-fill"></div></div>
+        <div class="kpi-meta" id="metaPolvo">Crítico EPA: 250 µg/m³</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Ruido (KY-037)</div>
+        <div class="kpi-value"><span id="valRuido">--</span> <span class="kpi-unit">dB</span></div>
+        <div class="bar-bg"><div id="barRuido" class="bar-fill"></div></div>
+        <div class="kpi-meta" id="metaRuido">COPANIT 45-2000: 85 dB</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Temperatura (DHT22)</div>
+        <div class="kpi-value"><span id="valTemp">--</span> <span class="kpi-unit">°C</span></div>
+        <div class="bar-bg"><div id="barTemp" class="bar-fill"></div></div>
+        <div class="kpi-meta" id="metaTemp">Umbral crítico: 34 °C</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Humedad (DHT22)</div>
+        <div class="kpi-value"><span id="valHum">--</span> <span class="kpi-unit">%</span></div>
+        <div class="bar-bg"><div id="barHum" class="bar-fill"></div></div>
+        <div class="kpi-meta">Rango operativo: 0 – 100 %</div>
+      </div>
+
+      <div class="card card-muted" id="cardGas">
+        <div class="card-title">Gases (MQ-135)</div>
+        <div class="kpi-value"><span id="valGas">N/A</span> <span class="kpi-unit" id="unitGas"></span></div>
+        <div class="bar-bg"><div id="barGas" class="bar-fill"></div></div>
+        <div class="kpi-meta" id="metaGas">Sin conectar (en espera)</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Aro 24 LEDs / Táctil</div>
+        <div class="kpi-value" id="valActuador">--</div>
+        <div class="kpi-meta" id="metaModo">Modo: -- | Pánico: --</div>
+      </div>
+    </section>
+
+    <section class="middle-grid">
+      <div class="card">
+        <div class="card-title">Tendencia en Tiempo Real (Sensores Activos)</div>
+        <div class="chart-wrap">
+          <canvas id="graficaSensores"></canvas>
+          <p id="avisoOfflineGrafica" style="display:none; color:var(--muted); margin-top:40px;">
+            Sin internet para cargar Chart.js (los datos, PostgreSQL y controles MQTT siguen 100% activos).
+          </p>
         </div>
-        <div>
-          <div style="font-size:0.72rem; color:#94a3b8; margin-bottom:4px;">ACTUADOR / ALARMA</div>
-          <div id="actBadge" class="badge b-seguro">OFF</div>
+      </div>
+
+      <div class="card controls-stack">
+        <div class="card-title">Control Remoto Bidireccional (utp/ds8/g1/ordenes)</div>
+
+        <div class="btn-row">
+          <button class="btn-on" onclick="enviarOrden({actuador: 'ON'})">Aro ON (Manual)</button>
+          <button class="btn-off" onclick="enviarOrden({actuador: 'OFF'})">Aro OFF (Manual)</button>
+          <button class="btn-auto" onclick="enviarOrden({actuador: 'AUTO'})">Modo Automático</button>
         </div>
-      </div>
-      <button id="btnReset" class="btn-reset" onclick="enviarResetPanico()">
-        DESACTIVAR ALERTA DE PÁNICO (MQTT)
-      </button>
-    </div>
 
-    <!-- Sensor de Polvo -->
-    <div class="card">
-      <div class="card-top">
-        <span class="sensor-name">Material Particulado Polvo</span>
-        <svg class="fan-icon" viewBox="0 0 24 24" fill="none" stroke-width="2">
-          <circle cx="12" cy="12" r="3"/><path d="M12 2a4 4 0 0 1 4 4c0 1.95-1.4 3.58-3.25 3.93M22 12a4 4 0 0 1-4 4c-1.95 0-3.58-1.4-3.93-3.25M12 22a4 4 0 0 1-4-4c0-1.95 1.4-3.58 3.25-3.93M2 12a4 4 0 0 1 4-4c1.95 0 3.58 1.4 3.93 3.25"/>
-        </svg>
-      </div>
-      <div class="val-row">
-        <div><span class="val" id="p">0.0</span><span class="unit">µg/m³</span></div>
-        <div class="sub-pill" id="umbralPill">Umbral: 250.0 µg/m³</div>
-      </div>
-      <div class="bar-bg"><div class="bar-fill" id="barP"></div></div>
-    </div>
+        <div class="btn-row">
+          <button class="btn-panic" onclick="enviarOrden({panico: true})">Activar Pánico</button>
+          <button class="btn-off" onclick="enviarOrden({desactivar_panico: true, actuador: 'AUTO'})">Reset Pánico</button>
+        </div>
 
-    <!-- Sensor de Gas -->
-    <div class="card">
-      <div class="card-top">
-        <span class="sensor-name">Gases Tóxicos / VOC (MQ-135)</span>
-        <div class="eq"><span></span><span></span><span></span></div>
-      </div>
-      <div class="val-row">
-        <div><span class="val" id="g">0.0</span><span class="unit">ppm</span></div>
-        <div class="sub-pill" id="gasState">Aire Limpio</div>
-      </div>
-      <div class="bar-bg"><div class="bar-fill" id="barG"></div></div>
-    </div>
+        <div class="input-group">
+          <label for="inPolvo">Umbral Polvo (µg/m³):</label>
+          <input id="inPolvo" type="number" value="250" min="20" max="350" step="5" />
+          <button onclick="setUmbral('umbral_polvo','inPolvo')">Aplicar</button>
+        </div>
 
-    <!-- Panel de Órdenes Remotas MQTT -->
-    <div class="card">
-      <div class="card-top">
-        <span class="sensor-name">Control Remoto MQTT (ecoobra/nodo1/ordenes)</span>
-        <span id="cmdStatus" style="font-size:0.75rem; color:#38bdf8;">Listo</span>
-      </div>
-      <div class="controls-row">
-        <input type="number" id="inputUmbral" class="input-umbral" placeholder="Nuevo umbral (20 - 1000)" value="250" min="20" max="1000">
-        <button class="btn-cmd" onclick="enviarUmbral()">Cambiar Umbral</button>
-      </div>
-    </div>
+        <div class="input-group">
+          <label for="inRuido">Umbral Ruido (dB):</label>
+          <input id="inRuido" type="number" value="85" min="50" max="100" step="1" />
+          <button onclick="setUmbral('umbral_ruido','inRuido')">Aplicar</button>
+        </div>
 
-    <!-- Gráfica Osciloscopio -->
-    <div class="card">
-      <div class="sensor-name">Telemetría en Tiempo Real (Últimos 30s)</div>
-      <canvas id="chart" width="460" height="105"></canvas>
-      <div class="legend">
-        <span class="l-polvo">Polvo (µg/m³)</span>
-        <span class="l-gas">Gas (ppm)</span>
+        <div class="input-group">
+          <label for="inTemp">Umbral Temp (°C):</label>
+          <input id="inTemp" type="number" value="34" min="15" max="60" step="0.5" />
+          <button onclick="setUmbral('umbral_temp','inTemp')">Aplicar</button>
+        </div>
+
+        <div id="feedbackOrden"></div>
       </div>
-    </div>
+    </section>
+
+    <section class="tables-grid">
+      <div class="card">
+        <div class="card-title">Historial Validado (PostgreSQL + CSV)</div>
+        <table>
+          <thead>
+            <tr><th>Hora</th><th>Polvo</th><th>Ruido</th><th>Temp</th><th>Hum</th><th>Aro</th><th>Nivel</th></tr>
+          </thead>
+          <tbody id="tablaHistorial"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Monitor de Comunicación (ONLINE / SIN_DATOS / OFFLINE)</div>
+        <table>
+          <thead>
+            <tr><th>Hora</th><th>Evento</th><th>Detalle</th></tr>
+          </thead>
+          <tbody id="tablaEventos"></tbody>
+        </table>
+      </div>
+    </section>
   </div>
 
   <script>
-    const TOPIC_TELEMETRIA = 'ecoobra/+/telemetria';
-    const TOPIC_ESTADO     = 'ecoobra/+/estado';
-    const TOPIC_ORDENES    = 'ecoobra/nodo1/ordenes';
-    const UMBRAL_SILENCIO_MS = 7000; // 7 segundos (> 3x intervalo de 2s)
+    let grafica = null;
 
-    const canvas = document.getElementById('chart');
-    const ctx = canvas.getContext('2d');
-    let histP = Array(30).fill(0), histG = Array(30).fill(0);
-    let ultimaRecepcionTs = 0;
-    let estadoNodo = 'CONECTANDO';
-    let mqttConectado = false;
-
-    function dibujarGrafica() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      const trazar = (arr, maxVal, color) => {
-        ctx.beginPath();
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 2.5;
-        arr.forEach((v, i) => {
-          let x = (i / (arr.length - 1)) * canvas.width;
-          let y = canvas.height - Math.min(1, v / maxVal) * (canvas.height - 14) - 5;
-          i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-        });
-        ctx.stroke();
-      };
-      trazar(histP, 500, '#38bdf8');
-      trazar(histG, 300, '#a855f7');
-    }
-
-    function actualizarEstadoConexion(nuevoEstado, detalle = '') {
-      estadoNodo = nuevoEstado;
-      const dot = document.getElementById('connDot');
-      const txt = document.getElementById('connText');
-      dot.className = 'dot';
-
-      if (nuevoEstado === 'ONLINE') {
-        dot.classList.add('online');
-        txt.innerText = 'NODO ONLINE (MQTT ACTIVO)';
-        txt.style.color = '#34d399';
-      } else if (nuevoEstado === 'SIN_DATOS') {
-        txt.innerText = 'SIN_DATOS (> 7s EN SILENCIO)';
-        txt.style.color = '#fbbf24';
-      } else if (nuevoEstado === 'OFFLINE') {
-        dot.classList.add('offline');
-        txt.innerText = 'NODO OFFLINE (LAST WILL)';
-        txt.style.color = '#f87171';
-      } else {
-        txt.innerText = detalle || 'CONECTANDO...';
-        txt.style.color = '#94a3b8';
-      }
-    }
-
-    function actualizarUI(d) {
-      let polvo = Number(d.polvo ?? 0);
-      let gas = Number(d.gas ?? 0);
-      let umbral = Number(d.umbral_polvo ?? 250);
-      let actuador = String(d.estado_actuador || d.actuador || 'OFF').toUpperCase();
-      let nivel = String(d.nivel || (d.panico ? 'PANICO' : 'SEGURO')).toUpperCase();
-
-      document.getElementById('p').innerText = polvo.toFixed(1);
-      document.getElementById('g').innerText = gas.toFixed(1);
-      document.getElementById('umbralPill').innerText = 'Umbral: ' + umbral.toFixed(1) + ' µg/m³';
-
-      document.getElementById('barP').style.width = Math.min(100, (polvo / 500) * 100) + '%';
-      document.getElementById('barG').style.width = Math.min(100, (gas / 300) * 100) + '%';
-      document.getElementById('gasState').innerText = gas >= 100 ? '¡Concentración Alta!' : 'Aire Limpio';
-
-      // Estado Ambiental
-      const badge = document.getElementById('badge');
-      badge.innerText = nivel;
-      badge.className = 'badge';
-      document.body.className = '';
-
-      if (nivel === 'SEGURO') {
-        badge.classList.add('b-seguro');
-      } else if (nivel === 'ALERTA') {
-        badge.classList.add('b-alerta');
-        document.body.classList.add('alerta');
-      } else {
-        badge.classList.add('b-critico');
-        document.body.classList.add('critico');
-      }
-
-      // Estado del Actuador
-      const actBadge = document.getElementById('actBadge');
-      actBadge.innerText = actuador;
-      actBadge.className = 'badge ' + (actuador === 'ON' ? 'b-critico' : 'b-seguro');
-
-      histP.push(polvo); histP.shift();
-      histG.push(gas);   histG.shift();
-      dibujarGrafica();
-    }
-
-    // --- CONEXIÓN MQTT WEBSOCKETS A HIVEMQ ---
-    const client = mqtt.connect('wss://broker.hivemq.com:8884/mqtt', {
-      clientId: 'ecoobra_web_' + Math.random().toString(16).slice(2, 10),
-      clean: true,
-      reconnectPeriod: 3000
-    });
-
-    client.on('connect', () => {
-      mqttConectado = true;
-      actualizarEstadoConexion('CONECTADO', 'BROKER CONECTADO (ESPERANDO NODO...)');
-      client.subscribe([TOPIC_TELEMETRIA, TOPIC_ESTADO]);
-    });
-
-    client.on('message', (topic, message) => {
-      try {
-        const data = JSON.parse(message.toString());
-
-        if (topic.endsWith('/estado')) {
-          const est = data.estado || data;
-          if (est === 'OFFLINE') {
-            actualizarEstadoConexion('OFFLINE');
-          } else if (est === 'ONLINE') {
-            ultimaRecepcionTs = Date.now();
-            actualizarEstadoConexion('ONLINE');
+    if (typeof Chart !== 'undefined') {
+      const ctx = document.getElementById('graficaSensores').getContext('2d');
+      grafica = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: [],
+          datasets: [
+            { label: 'Polvo (µg/m³)', data: [], borderColor: '#eab308', tension: 0.3, pointRadius: 2 },
+            { label: 'Ruido (dB)', data: [], borderColor: '#22c55e', tension: 0.3, pointRadius: 2 },
+            { label: 'Temp (°C)', data: [], borderColor: '#ef4444', tension: 0.3, pointRadius: 2 },
+            { label: 'Humedad (%)', data: [], borderColor: '#3b82f6', tension: 0.3, pointRadius: 2 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          plugins: { legend: { labels: { color: '#cbd5e1' } } },
+          scales: {
+            x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' } },
+            y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' } }
           }
-          return;
+        }
+      });
+    } else {
+      document.getElementById('graficaSensores').style.display = 'none';
+      document.getElementById('avisoOfflineGrafica').style.display = 'block';
+    }
+
+    function pintarBarra(id, valor, maximo, alerta, critico) {
+      const el = document.getElementById(id);
+      const pct = Math.max(0, Math.min(100, (valor / maximo) * 100));
+      el.style.width = `${pct}%`;
+      if (critico !== null && valor >= critico) el.style.background = '#ef4444';
+      else if (alerta !== null && valor >= alerta) el.style.background = '#eab308';
+      else el.style.background = '#22c55e';
+    }
+
+    async function actualizarDatos() {
+      try {
+        const res = await fetch('/api/estado');
+        const data = await res.json();
+
+        document.getElementById('dotMqtt').className = `dot ${data.mqtt_conectado ? 'dot-ok' : 'dot-err'}`;
+        document.getElementById('txtMqtt').textContent = `MQTT (${data.broker}): ${data.mqtt_conectado ? 'Conectado' : 'Sin conexión'}`;
+        document.getElementById('dotDb').className = `dot ${data.db_conectada ? 'dot-ok' : 'dot-err'}`;
+        document.getElementById('txtDb').textContent = `PostgreSQL: ${data.db_conectada ? 'Conectada' : 'Sin conexión'}`;
+        document.getElementById('txtRechazados').textContent = `Rechazadas: ${data.rechazados || 0}`;
+
+        const estadoNodo = (data.estados && data.estados.g1) || 'OFFLINE';
+        const bEst = document.getElementById('badgeEstado');
+        bEst.textContent = estadoNodo;
+        bEst.className = `badge ${estadoNodo}`;
+
+        if (data.ultima) {
+          const u = data.ultima;
+          document.getElementById('valPolvo').textContent = u.polvo;
+          document.getElementById('valRuido').textContent = u.ruido;
+          document.getElementById('valTemp').textContent = u.temperatura;
+          document.getElementById('valHum').textContent = u.humedad;
+          document.getElementById('valActuador').textContent = u.estado_actuador;
+
+          document.getElementById('metaPolvo').textContent = `Crítico: ${u.umbral_polvo} µg/m³`;
+          document.getElementById('metaRuido').textContent = `Crítico: ${u.umbral_ruido} dB`;
+          document.getElementById('metaTemp').textContent = `Crítico: ${u.umbral_temp} °C`;
+          document.getElementById('metaModo').textContent = `Modo: ${u.modo} | Pánico: ${u.panico ? 'SÍ' : 'NO'}`;
+
+          pintarBarra('barPolvo', u.polvo, 350, u.umbral_polvo * 0.75, u.umbral_polvo);
+          pintarBarra('barRuido', u.ruido, 110, u.umbral_ruido - 5, u.umbral_ruido);
+          pintarBarra('barTemp', u.temperatura, 55, u.umbral_temp - 4, u.umbral_temp);
+          pintarBarra('barHum', u.humedad, 100, null, null);
+
+          const cardGas = document.getElementById('cardGas');
+          if (u.mq135_activo) {
+            cardGas.classList.remove('card-muted');
+            document.getElementById('valGas').textContent = u.gas;
+            document.getElementById('unitGas').textContent = 'ppm';
+            document.getElementById('metaGas').textContent = 'Alerta: 100 | Crítico: 150 ppm';
+            pintarBarra('barGas', u.gas, 350, 100, 150);
+          } else {
+            cardGas.classList.add('card-muted');
+            document.getElementById('valGas').textContent = 'N/A';
+            document.getElementById('unitGas').textContent = '';
+            document.getElementById('metaGas').textContent = 'Sin conectar (en espera)';
+            document.getElementById('barGas').style.width = '0%';
+          }
+
+          const bNiv = document.getElementById('badgeNivel');
+          bNiv.textContent = u.nivel;
+          bNiv.className = `badge ${u.nivel}`;
         }
 
-        if (topic.endsWith('/telemetria')) {
-          ultimaRecepcionTs = Date.now();
-          actualizarEstadoConexion('ONLINE');
-          actualizarUI(data);
+        const hist = (data.historial || []).slice(0, 20);
+        document.getElementById('tablaHistorial').innerHTML = hist.slice(0, 8).map(r => `
+          <tr>
+            <td>${r.timestamp.split(' ')[1]}</td>
+            <td>${r.polvo}</td>
+            <td>${r.ruido} dB</td>
+            <td>${r.temperatura}°C</td>
+            <td>${r.humedad}%</td>
+            <td>${r.estado_actuador}</td>
+            <td><span class="pill ${r.nivel}">${r.nivel}</span></td>
+          </tr>`).join('');
+
+        document.getElementById('tablaEventos').innerHTML = (data.eventos || []).slice(0, 8).map(e => `
+          <tr>
+            <td>${e.fecha.split(' ')[1]}</td>
+            <td><span class="pill ${e.gravedad}">${e.tipo}</span></td>
+            <td>${e.detalle}</td>
+          </tr>`).join('');
+
+        if (grafica && hist.length > 0) {
+          const ord = [...hist].reverse();
+          grafica.data.labels = ord.map(r => r.timestamp.split(' ')[1]);
+          grafica.data.datasets[0].data = ord.map(r => r.polvo);
+          grafica.data.datasets[1].data = ord.map(r => r.ruido);
+          grafica.data.datasets[2].data = ord.map(r => r.temperatura);
+          grafica.data.datasets[3].data = ord.map(r => r.humedad);
+          grafica.update();
         }
+      } catch (err) {
+        document.getElementById('dotMqtt').className = 'dot dot-err';
+        document.getElementById('txtMqtt').textContent = 'Backend detenido (ejecuta python backend_ecoobra.py)';
+      }
+    }
+
+    async function enviarOrden(payload) {
+      const fb = document.getElementById('feedbackOrden');
+      try {
+        const res = await fetch('/api/orden', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        fb.style.color = data.ok ? '#22c55e' : '#ef4444';
+        fb.textContent = data.ok ? `Orden enviada a ${data.topic}` : (data.error || 'Error');
+        setTimeout(() => fb.textContent = '', 3500);
+        actualizarDatos();
       } catch (e) {
-        console.warn('Trama JSON descartada en dashboard:', e);
+        fb.style.color = '#ef4444';
+        fb.textContent = 'Error comunicando con Flask (/api/orden)';
       }
-    });
-
-    // --- ENVÍO DE ÓRDENES MQTT AL NODO ---
-    function enviarUmbral() {
-      const val = parseFloat(document.getElementById('inputUmbral').value);
-      const status = document.getElementById('cmdStatus');
-      if (isNaN(val)) return;
-
-      client.publish(TOPIC_ORDENES, JSON.stringify({ umbral_polvo: val }));
-      status.innerText = 'Umbral enviado: ' + val;
-      setTimeout(() => { status.innerText = 'Listo'; }, 2500);
     }
 
-    function enviarResetPanico() {
-      const status = document.getElementById('cmdStatus');
-      client.publish(TOPIC_ORDENES, JSON.stringify({ desactivar_panico: true }));
-      fetch('/reset_panico').catch(() => {});
-      status.innerText = 'Orden reset pánico enviada';
-      setTimeout(() => { status.innerText = 'Listo'; }, 2500);
+    function setUmbral(clave, inputId) {
+      const val = parseFloat(document.getElementById(inputId).value);
+      if (!isNaN(val)) enviarOrden({ [clave]: val });
     }
 
-    // --- RELOJ Y MONITOR DE SILENCIO (7 SEGUNDOS) ---
-    setInterval(async () => {
-      document.getElementById('clock').innerText = new Date().toLocaleTimeString();
-
-      if (estadoNodo === 'ONLINE' && ultimaRecepcionTs > 0) {
-        if (Date.now() - ultimaRecepcionTs > UMBRAL_SILENCIO_MS) {
-          actualizarEstadoConexion('SIN_DATOS');
-        }
-      }
-
-      // Respaldo automático si se abre desde la IP local 192.168.4.1 sin internet
-      if (!mqttConectado) {
-        try {
-          let r = await fetch('/datos');
-          let d = await r.json();
-          ultimaRecepcionTs = Date.now();
-          actualizarEstadoConexion('ONLINE');
-          actualizarUI(d);
-        } catch (e) {}
-      }
-    }, 1000);
-
-    dibujarGrafica();
+    actualizarDatos();
+    setInterval(actualizarDatos, 2000);
   </script>
 </body>
 </html>
