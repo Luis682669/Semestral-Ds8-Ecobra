@@ -2,7 +2,17 @@ import json
 import random
 import time
 import paho.mqtt.client as mqtt
-from proyecto import MQTT_BROKER, MQTT_PORT, MQTT_USER, MQTT_PASS, TOPIC_TELEMETRIA, TOPIC_ESTADO, ZONA_DEFECTO
+from proyecto import (
+    EJEMPLO,
+    MQTT_BROKER,
+    MQTT_PASS,
+    MQTT_PORT,
+    MQTT_USER,
+    TOPIC_ESTADO,
+    TOPIC_TELEMETRIA,
+)
+
+ZONA_DEFECTO = EJEMPLO.get("zona", "Frente_A")
 
 cliente = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="simulador_ecoobra_g1")
 if MQTT_USER:

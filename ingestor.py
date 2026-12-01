@@ -1,4 +1,4 @@
-"""Ingestor MQTT resiliente hacia MySQL."""
+"""Ingestor MQTT resiliente hacia MySQL (compatible con Lab 13-14)."""
 import argparse
 import json
 
@@ -11,7 +11,11 @@ from validacion import validar_registro
 
 def crear_parser():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--grupo", default="g1", help="grupo incluido en los topics MQTT")
+    parser.add_argument(
+        "--grupo",
+        default="g1",
+        help="usuario/grupo; los temas son utp/ds8/<grupo>/<TEMA>/...",
+    )
     parser.add_argument("--broker", default=proyecto.MQTT_BROKER)
     parser.add_argument("--puerto", type=int, default=proyecto.MQTT_PORT)
     parser.add_argument("--usuario", default=proyecto.MQTT_USER)
@@ -22,8 +26,9 @@ def crear_parser():
 
 def main(argv=None):
     args = crear_parser().parse_args(argv)
-    tema_datos = "utp/ds8/%s/telemetria" % args.grupo
-    tema_estado = "utp/ds8/%s/estado" % args.grupo
+    base = "utp/ds8/%s/%s" % (args.grupo, proyecto.TEMA)
+    tema_datos = base + "/" + proyecto.TEMA_DATOS
+    tema_estado = base + "/estado"
 
     conexion = None
     guardados = 0
@@ -55,15 +60,15 @@ def main(argv=None):
 
     def al_conectar(cliente, _datos, _banderas, codigo, _propiedades=None):
         if codigo == 0:
-            cliente.subscribe([(tema_datos, 0), (tema_estado, 0)])
-            print("Conectado al broker; escuchando", tema_datos, "y", tema_estado)
+            cliente.subscribe([(tema_datos, 1), (tema_estado, 1)])
+            print("Conectado al broker; escuchando", base)
         else:
-            print("El broker rechazó la conexión:", codigo)
+            print("El broker rechazó la conexión (%s): revisa --usuario y --clave" % codigo)
 
     def al_mensaje(_cliente, _datos, mensaje):
         nonlocal guardados
         try:
-            texto = mensaje.payload.decode("utf-8")
+            texto = mensaje.payload.decode("utf-8").strip()
         except UnicodeDecodeError as error:
             detalle = "UTF-8 inválido: %s" % error
             persistir(lambda con: db.registrar_evento(con, "DATO_RECHAZADO", detalle))
@@ -98,7 +103,7 @@ def main(argv=None):
         id_nuevo = persistir(lambda con: db.insertar(con, resultado))
         if id_nuevo is not None:
             guardados += 1
-            print("Guardado #%d (sesión: %d)" % (id_nuevo, guardados))
+            print("Guardado #%d (sesión: %d): %s" % (id_nuevo, guardados, texto[:60]))
 
     try:
         conexion = db.conectar(args.db)

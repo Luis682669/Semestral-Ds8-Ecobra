@@ -1,4 +1,4 @@
-"""Persistencia MySQL para telemetría y auditoría de EcoObra."""
+"""Persistencia MySQL para telemetría y auditoría de EcoObra (compatible con Lab 13-14)."""
 import csv
 import re
 import threading
@@ -12,6 +12,8 @@ from proyecto import CAMPOS, TABLA, CAMPO_PRINCIPAL
 
 TIPOS_SQL = {"entero": "INT", "real": "DOUBLE", "texto": "VARCHAR(255)"}
 COLUMNAS = [campo["nombre"] for campo in CAMPOS]
+Error = mysql.connector.Error
+
 _ESQUEMAS_INICIALIZADOS = set()
 _LOCK_ESQUEMA = threading.Lock()
 
@@ -22,14 +24,15 @@ def _identificador(valor):
     return "`%s`" % valor
 
 
-def _literal_esquema(valor):
+def literal(valor):
+    """Valor fijo de proyecto.py (nunca de un usuario) escrito en una restricción CHECK."""
     if isinstance(valor, str):
         return "'" + valor.replace("'", "''") + "'"
     return str(valor)
 
 
 def definicion_columna(campo):
-    """Genera una columna con restricciones derivadas únicamente de proyecto.py."""
+    """Genera una columna SQL con NOT NULL y CHECK a partir de proyecto.py."""
     nombre = campo["nombre"]
     partes = [_identificador(nombre), TIPOS_SQL[campo["tipo"]]]
     if campo.get("obligatorio"):
@@ -49,50 +52,61 @@ def definicion_columna(campo):
         condiciones.append("%s <= %s" % (_identificador(nombre), campo["maximo"]))
 
     if campo.get("permitidos"):
-        valores = ", ".join(_literal_esquema(valor) for valor in campo["permitidos"])
+        valores = ", ".join(literal(valor) for valor in campo["permitidos"])
         condiciones.append("%s IN (%s)" % (_identificador(nombre), valores))
 
     if condiciones:
         partes.append("CHECK (%s)" % " AND ".join(condiciones))
+
     return " ".join(partes)
 
 
-def esquema():
+def _sentencias_esquema():
     columnas = [
         "`id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY",
-        "`fecha` VARCHAR(20) NOT NULL",
+        "`fecha` VARCHAR(25) NOT NULL",
     ]
     columnas.extend(definicion_columna(campo) for campo in CAMPOS)
-    columnas.append("KEY `idx_registros_fecha` (`fecha`)")
+    columnas.append("KEY `idx_%s_fecha` (`fecha`)" % TABLA)
     return (
         "CREATE TABLE IF NOT EXISTS %s (\n  %s\n) "
         "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
         % (_identificador(TABLA), ",\n  ".join(columnas)),
-        "CREATE TABLE IF NOT EXISTS `eventos` ("
-        "`id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, "
-        "`fecha` VARCHAR(20) NOT NULL, "
-        "`tipo` VARCHAR(32) NOT NULL, "
-        "`detalle` TEXT NOT NULL, "
-        "KEY `idx_eventos_fecha` (`fecha`)"
+        "CREATE TABLE IF NOT EXISTS `eventos` (\n"
+        "  `id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,\n"
+        "  `fecha` VARCHAR(25) NOT NULL,\n"
+        "  `tipo` VARCHAR(32) NOT NULL,\n"
+        "  `detalle` TEXT NOT NULL,\n"
+        "  KEY `idx_eventos_fecha` (`fecha`)\n"
         ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     )
 
 
+def esquema():
+    """Devuelve el DDL completo como un único texto SQL."""
+    return ";\n".join(_sentencias_esquema()) + ";\n"
+
+
 def ahora():
-    """Devuelve fecha UTC ISO 8601 con sufijo Z."""
+    """Fecha y hora UTC en formato ISO 8601 (ej. 2026-12-01T13:30:05Z)."""
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _crear_esquema(con):
     with con.cursor() as cursor:
-        for sentencia in esquema():
+        for sentencia in _sentencias_esquema():
             cursor.execute(sentencia)
     con.commit()
 
 
 def conectar(database=None):
-    """Conecta a MySQL, crea la base configurada si hace falta y asegura las tablas."""
+    """Conecta a MySQL, crea la base si no existe y asegura tablas e índices."""
     nombre_bd = database or proyecto.DB_CONFIG["database"]
+    if isinstance(nombre_bd, str) and (
+        nombre_bd.endswith(".db") or "/" in nombre_bd or "\\" in nombre_bd
+    ):
+        nombre_bd = proyecto.DB_CONFIG["database"]
+
     _identificador(nombre_bd)
     configuracion = dict(proyecto.DB_CONFIG)
     configuracion.pop("database", None)
@@ -128,14 +142,14 @@ def conectar(database=None):
 
 
 def insertar(con, datos):
-    """Inserta una telemetría ya validada y devuelve su identificador."""
+    """Inserta telemetría validada con parámetros %s y devuelve el id generado."""
     columnas = ["fecha"] + COLUMNAS
     sql = "INSERT INTO %s (%s) VALUES (%s)" % (
         _identificador(TABLA),
         ", ".join(_identificador(nombre) for nombre in columnas),
         ", ".join(["%s"] * len(columnas)),
     )
-    valores = [ahora()] + [datos[nombre] for nombre in COLUMNAS]
+    valores = [ahora()] + [datos.get(nombre) for nombre in COLUMNAS]
     with con.cursor() as cursor:
         cursor.execute(sql, valores)
         id_nuevo = cursor.lastrowid
@@ -144,27 +158,31 @@ def insertar(con, datos):
 
 
 def registrar_evento(con, tipo, detalle=""):
+    """Registra eventos de auditoría ('ESTADO' o 'DATO_RECHAZADO')."""
     with con.cursor() as cursor:
         cursor.execute(
             "INSERT INTO `eventos` (`fecha`, `tipo`, `detalle`) VALUES (%s, %s, %s)",
-            (ahora(), tipo, detalle),
+            (ahora(), tipo, str(detalle)[:1000]),
         )
     con.commit()
 
 
 def ultimos(con, n=10):
+    """Devuelve los últimos n registros ordenados del más reciente al más antiguo."""
     sql = "SELECT * FROM %s ORDER BY `id` DESC LIMIT %%s" % _identificador(TABLA)
     with con.cursor(dictionary=True) as cursor:
-        cursor.execute(sql, (n,))
+        cursor.execute(sql, (int(n),))
         return cursor.fetchall()
 
 
 def ultimo(con):
+    """Devuelve el registro más reciente o None si la tabla está vacía."""
     filas = ultimos(con, 1)
     return filas[0] if filas else None
 
 
 def promedio_por_hora(con):
+    """Agrupa promedios del campo principal (1 decimal) y cantidad n por hora UTC."""
     sql = (
         "SELECT SUBSTR(`fecha`, 1, 13) AS `hora`, "
         "ROUND(AVG(%s), 1) AS `promedio`, COUNT(*) AS `n` "
@@ -178,6 +196,7 @@ def promedio_por_hora(con):
 
 
 def resumen(con):
+    """Devuelve total, mínimo, máximo y promedio (1 decimal) del campo principal."""
     campo = _identificador(CAMPO_PRINCIPAL)
     sql = (
         "SELECT COUNT(*) AS `total`, MIN(%s) AS `minimo`, "
@@ -191,16 +210,18 @@ def resumen(con):
 
 
 def listar_eventos(con, n=15):
+    """Devuelve los últimos n eventos de auditoría."""
     with con.cursor(dictionary=True) as cursor:
         cursor.execute(
             "SELECT `id`, `fecha`, `tipo`, `detalle` FROM `eventos` "
             "ORDER BY `id` DESC LIMIT %s",
-            (n,),
+            (int(n),),
         )
         return cursor.fetchall()
 
 
 def exportar_csv(con, ruta):
+    """Exporta todos los registros en orden de id y devuelve la cantidad de filas."""
     columnas = ["fecha"] + COLUMNAS
     sql = "SELECT %s FROM %s ORDER BY `id`" % (
         ", ".join(_identificador(nombre) for nombre in columnas),
@@ -217,4 +238,7 @@ def exportar_csv(con, ruta):
     return len(filas)
 
 
-Error = mysql.connector.Error
+if __name__ == "__main__":
+    conexion = conectar()
+    conexion.close()
+    print("[DB] Esquema MySQL '%s' verificado correctamente." % proyecto.DB_CONFIG["database"])

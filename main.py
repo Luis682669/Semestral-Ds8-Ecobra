@@ -1,10 +1,10 @@
+import binascii
 import gc
 import json
 import struct
 import time
 import machine
 import network
-import urequests
 from neopixel import NeoPixel
 
 try:
@@ -13,17 +13,22 @@ except ImportError:
     MQTTClient = None
 
 try:
+    import urequests
+except ImportError:
+    urequests = None
+
+try:
     from st7735 import ST7735
 except ImportError:
     ST7735 = None
 
 # ==========================================================
-# 1. CONFIGURACIÓN DE RED, MQTT Y API REST (EDITAR AQUÍ)
+# 1. CONFIGURACIÓN DE RED, MQTT Y API REST (EDITAR EN PLACA)
 # ==========================================================
 WIFI_SSID = "NOMBRE_REAL_DE_TU_WIFI_2.4G"
 WIFI_PASS = "CLAVE_REAL_DE_TU_WIFI"
 
-# En casa usa tu IPv4 de Windows (ej. 192.168.40.93)
+# En casa usa tu IPv4 de Windows (ej. 10.121.172.188 en hotspot)
 # En salón: MQTT_BROKER = "10.112.177.38", USER = b"g1", PASS = b"123g1"
 MQTT_BROKER      = "10.121.172.188"
 MQTT_PORT        = 1883
@@ -33,7 +38,7 @@ TOPIC_TELEMETRIA = b"utp/ds8/g1/telemetria"
 TOPIC_ESTADO     = b"utp/ds8/g1/estado"
 
 API_URL          = "http://10.121.172.188:5000/registros"
-API_KEY          = "CONFIGURAR_ECOOBRA_API_KEY"  # Usa el mismo valor que ECOOBRA_API_KEY en el backend
+API_KEY          = "CONFIGURAR_ECOOBRA_API_KEY"  # Mismo valor que ECOOBRA_API_KEY en el backend
 MODO_SOLO_HTTP   = False     # True: directo a POST /registros | False: MQTT + respaldo HTTP
 
 ZONA_OBRA        = "Frente_A"
@@ -42,18 +47,19 @@ MAX_FALLOS_SEG   = 3
 ARCHIVO_RESPALDO = "respaldo_local.csv"
 
 # ==========================================================
-# 2. MAPA DE PINES (AJUSTADO A TU PROTOBOARD ACTUAL)
+# 2. MAPA DE PINES (COLUMNA J — ESP32-S3-N16R8)
 # ==========================================================
-USAR_MQ135  = True    # MQ-135 conectado mediante divisor resistivo en PIN_GAS
+USAR_MQ135  = False   # Cambia a True cuando conectes el MQ-135 con divisor resistivo en PIN_GAS
+USAR_TFT    = False   # Cambia a True cuando conectes la pantalla ST7735
+
 PIN_ARO_LED = 5       # Aro de 24 LEDs WS2812B (DIN)
 NUM_LEDS    = 24
 BRILLO      = 25      # Límite seguro para puerto USB
-PIN_GAS     = 6       # MQ-135 AO vía divisor resistivo (en tu repo viejo era 4)
-PIN_RUIDO   = 7       # KY-038 AO (en tu repo viejo era 5)
+PIN_GAS     = 6       # MQ-135 AO vía divisor resistivo
+PIN_RUIDO   = 7       # KY-038 AO (ADC1)
 PIN_PANICO  = 15      # TTP223B SIG
 PIN_PMS_TX  = 17      # UART1 TX -> RXD del PMS5003
 PIN_PMS_RX  = 18      # UART1 RX <- TXD del PMS5003
-USAR_TFT    = False   # Cambia a True cuando conectes la pantalla ST7735
 
 # ==========================================================
 # 3. INICIALIZACIÓN DE HARDWARE
@@ -68,9 +74,11 @@ adc_ruido.atten(machine.ADC.ATTN_11DB)
 
 boton_panico = machine.Pin(PIN_PANICO, machine.Pin.IN, machine.Pin.PULL_DOWN)
 
+# En MicroPython para ESP32-S3, tx y rx deben ser enteros (no machine.Pin)
 try:
-    uart_pms = machine.UART(1, baudrate=9600, tx=machine.Pin(PIN_PMS_TX), rx=machine.Pin(PIN_PMS_RX), timeout=50)
-except Exception:
+    uart_pms = machine.UART(1, baudrate=9600, tx=PIN_PMS_TX, rx=PIN_PMS_RX, timeout=50)
+except Exception as e:
+    print("[PMS5003] Error iniciando UART:", e)
     uart_pms = None
 
 tft = None
@@ -86,7 +94,6 @@ if USAR_TFT and ST7735:
         print("[TFT] Error iniciando pantalla:", e)
         tft = None
 
-# Indicadores visuales: Aro de 24 LEDs + LEDs RGB integrados (GPIO 48 / 38)
 aro = NeoPixel(machine.Pin(PIN_ARO_LED), NUM_LEDS)
 leds_internos = []
 for pin_rgb in (48, 38):
@@ -181,7 +188,7 @@ fallos_consecutivos = 0
 def asegurar_wifi():
     if wlan.isconnected():
         return True
-    print(f"[WIFI] Conectando a '{WIFI_SSID}'...")
+    print("[WIFI] Conectando a '{}'...".format(WIFI_SSID))
     try:
         wlan.connect(WIFI_SSID, WIFI_PASS)
     except OSError:
@@ -202,9 +209,9 @@ def conectar_mqtt():
         mqtt_conectado = False
         return False
     try:
-        cid = f"ecoobra_g1_{machine.unique_id().hex()}"
+        uid = binascii.hexlify(machine.unique_id()).decode("utf-8")
         cli = MQTTClient(
-            cid, MQTT_BROKER, port=MQTT_PORT,
+            "ecoobra_g1_" + uid, MQTT_BROKER, port=MQTT_PORT,
             user=MQTT_USER, password=MQTT_PASS, keepalive=15
         )
         cli.set_last_will(TOPIC_ESTADO, b"offline", retain=True, qos=1)
@@ -212,7 +219,7 @@ def conectar_mqtt():
         cli.publish(TOPIC_ESTADO, b"online", retain=True, qos=1)
         cliente_mqtt = cli
         mqtt_conectado = True
-        print(f"[MQTT] Conectado a {MQTT_BROKER}:{MQTT_PORT}")
+        print("[MQTT] Conectado a {}:{}".format(MQTT_BROKER, MQTT_PORT))
         return True
     except OSError as e:
         print("[MQTT] Fallo conectando:", e)
@@ -241,6 +248,9 @@ def enviar_mqtt(payload_str):
 
 def enviar_http_post(payload_str):
     """Envía telemetría vía HTTP POST con X-API-Key cerrando siempre el socket en finally."""
+    if urequests is None:
+        print("[HTTP] Falta instalar micropython-urequests.")
+        return False
     resp = None
     try:
         headers = {
@@ -249,7 +259,7 @@ def enviar_http_post(payload_str):
         }
         resp = urequests.post(API_URL, headers=headers, data=payload_str)
         status = resp.status_code
-        print(f"[HTTP POST] Respuesta HTTP {status}")
+        print("[HTTP POST] Respuesta HTTP", status)
         return status in (200, 201)
     except OSError as e:
         print("[HTTP OSError]", e)
@@ -266,17 +276,23 @@ def enviar_http_post(payload_str):
 def guardar_respaldo_local(lectura):
     try:
         with open(ARCHIVO_RESPALDO, "a") as f:
-            f.write(
-                f"{time.time()},{lectura['polvo_pm10']},{lectura['gas_voc']},"
-                f"{lectura['ruido_db']},{lectura['panico']},{lectura['zona']}\n"
+            linea = "{},{},{},{},{},{}\n".format(
+                time.time(),
+                lectura["polvo_pm10"],
+                lectura["gas_voc"],
+                lectura["ruido_db"],
+                lectura["panico"],
+                lectura["zona"]
             )
-        print(f"[RESPALDO LOCAL] Guardado en {ARCHIVO_RESPALDO}")
+            f.write(linea)
+        print("[RESPALDO LOCAL] Guardado en", ARCHIVO_RESPALDO)
     except OSError as e:
         print("[RESPALDO LOCAL] Error de escritura:", e)
 
 
 # --- BUCLE PRINCIPAL ---
-indicador_led(0, 0, 0)  # Apagado hasta confirmar primer envío exitoso
+print("[SISTEMA] Iniciando nodo EcoObra ESP32-S3...")
+indicador_led(0, 0, 0)
 asegurar_wifi()
 if not MODO_SOLO_HTTP:
     conectar_mqtt()
@@ -311,20 +327,21 @@ while True:
 
         if envio_exitoso:
             fallos_consecutivos = 0
-            # Encender LED/indicador SOLO cuando el envío fue exitoso (200/201 o MQTT OK)
             if panico_estado == 1:
-                indicador_led(BRILLO, 0, 0)      # Rojo: enviado OK con pánico activo
-                if tft: tft.fill(0xF800)
+                indicador_led(BRILLO, 0, 0)
+                if tft:
+                    tft.fill(0xF800)
             else:
-                indicador_led(0, BRILLO, 0)      # Verde: enviado OK en estado normal
-                if tft: tft.fill(0x03E0)
+                indicador_led(0, BRILLO, 0)
+                if tft:
+                    tft.fill(0x03E0)
         else:
             fallos_consecutivos += 1
-            print(f"[FALLO RED] Consecutivos: {fallos_consecutivos}/{MAX_FALLOS_SEG}")
+            print("[FALLO RED] Consecutivos: {}/{}".format(fallos_consecutivos, MAX_FALLOS_SEG))
             if fallos_consecutivos >= MAX_FALLOS_SEG:
-                # Al llegar a 3 fallos seguidos: alerta visual ámbar + respaldo local
                 indicador_led(BRILLO, int(BRILLO * 0.45), 0)
-                if tft: tft.fill(0xFD20)
+                if tft:
+                    tft.fill(0xFD20)
                 guardar_respaldo_local(lectura)
             else:
                 indicador_led(0, 0, 0)

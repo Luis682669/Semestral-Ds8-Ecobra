@@ -71,14 +71,15 @@ DB_CONFIG = {
 # --- CONFIGURACIÓN BROKER MQTT ---
 # Casa: "192.168.40.93" con USER=None, PASS=None
 # Salón: "10.112.177.38" con USER="g1", PASS="123g1"
-MQTT_BROKER      = os.environ.get("ECOOBRA_MQTT_BROKER", "10.121.172.188")
+DB = DB_CONFIG["database"]
+
+MQTT_BROKER      = os.environ.get("ECOOBRA_MQTT_BROKER", "127.0.0.1")
 MQTT_PORT        = int(os.environ.get("ECOOBRA_MQTT_PORT", 1883))
 MQTT_USER        = os.environ.get("ECOOBRA_MQTT_USER", None)
 MQTT_PASS        = os.environ.get("ECOOBRA_MQTT_PASS", None)
-TOPIC_TELEMETRIA = "utp/ds8/g1/telemetria"
-TOPIC_ESTADO     = "utp/ds8/g1/estado"
+TOPIC_TELEMETRIA = f"utp/ds8/g1/{TEMA}/{TEMA_DATOS}"
+TOPIC_ESTADO     = f"utp/ds8/g1/{TEMA}/estado"
 
-# --- API REST FLASK ---
 API_HOST = "0.0.0.0"
 API_PORT = 5000
-API_KEY  = os.environ.get("ECOOBRA_API_KEY", "")
+API_KEY  = os.environ.get("API_KEY") or os.environ.get("ECOOBRA_API_KEY") or "clave-curso"

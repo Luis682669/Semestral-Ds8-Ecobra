@@ -283,7 +283,17 @@
       }
     }
 
-    cargarProyecto();
+    async function cargarProyecto() {
+  try {
+    const res = await fetch("/proyecto");
+    if (!res.ok) return;
+    const p = await res.json();
+    document.getElementById("tituloProyecto").textContent = p.nombre || "EcoObra IoT";
+    const campos = Array.isArray(p.campos) ? p.campos.join(", ") : "";
+    document.getElementById("descProyecto").textContent =
+      "Campo principal: " + (p.principal || "polvo_pm10") + (campos ? " | Campos: " + campos : "");
+  } catch (_) {}
+}
     refrescarPanel();
     setInterval(refrescarPanel, 3000);
   </script>
