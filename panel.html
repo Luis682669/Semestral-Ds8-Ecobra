@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EcoObra IoT — Panel de Monitoreo</title>
+  <style>
+    :root {
+      --bg: #07111f; --surface: #0f1b2c; --border: #26364d;
+      --text: #f1f5f9; --muted: #94a3b8;
+      --ok: #22c55e; --warn: #f59e0b; --err: #ef4444; --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; }
+    .container { max-width: 1280px; margin: 0 auto; }
+
+    #alertaConexion {
+      display: none;
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid var(--err);
+      color: #fecaca;
+      padding: 12px 16px;
+      border-radius: 10px;
+      margin-bottom: 16px;
+      font-weight: 600;
+    }
+
+    header {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+      background: var(--surface); border: 1px solid var(--border);
+      padding: 16px 20px; border-radius: 12px; margin-bottom: 18px;
+    }
+    h1 { margin: 0; font-size: 1.35rem; }
+    .sub { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+    .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge { padding: 5px 12px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; border: 1px solid var(--border); }
+    .ok { background: rgba(34, 197, 94, 0.18); color: var(--ok); border-color: var(--ok); }
+    .warn { background: rgba(245, 158, 11, 0.18); color: var(--warn); border-color: var(--warn); }
+    .err { background: rgba(239, 68, 68, 0.18); color: var(--err); border-color: var(--err); }
+
+    .grid-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+    .label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+    .val { font-size: 1.85rem; font-weight: 700; }
+    .unit { font-size: 0.9rem; color: var(--muted); font-weight: 400; }
+    .meta { color: var(--muted); font-size: 0.8rem; margin-top: 6px; }
+
+    .grid-two { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; margin-bottom: 18px; }
+    @media (max-width: 900px) { .grid-two { grid-template-columns: 1fr; } }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; margin-top: 8px; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div id="alertaConexion" role="alert"></div>
+
+    <header>
+      <div>
+        <h1 id="tituloProyecto">EcoObra IoT</h1>
+        <div class="sub" id="descProyecto">Conectando con la API REST...</div>
+      </div>
+      <div class="badges">
+        <span id="badgeSalud" class="badge warn">VERIFICANDO API...</span>
+        <span id="badgePanico" class="badge ok">PÁNICO: 0 (NORMAL)</span>
+      </div>
+    </header>
+
+    <section class="grid-kpi">
+      <div class="card">
+        <div class="label">Polvo PM10 (Principal)</div>
+        <div class="val"><span id="valPolvo">--</span> <span class="unit">µg/m³</span></div>
+        <div class="meta" id="metaZona">Zona: --</div>
+      </div>
+      <div class="card">
+        <div class="label">Gas VOC (MQ-135)</div>
+        <div class="val"><span id="valGas">--</span> <span class="unit">ppm</span></div>
+        <div class="meta">Rango físico: 0 – 1000 ppm</div>
+      </div>
+      <div class="card">
+        <div class="label">Ruido Ambiental (KY-038)</div>
+        <div class="val"><span id="valRuido">--</span> <span class="unit">dB</span></div>
+        <div class="meta">Rango físico: 30 – 140 dB</div>
+      </div>
+      <div class="card">
+        <div class="label">Resumen PM10 (MySQL)</div>
+        <div class="val"><span id="resProm">--</span> <span class="unit">prom</span></div>
+        <div class="meta" id="resDetalle">Min: -- | Max: -- | Total: 0</div>
+      </div>
+      <div class="card">
+        <div class="label">Última Lectura (UTC)</div>
+        <div class="val" style="font-size: 1.1rem; margin-top: 8px;" id="valFecha">--</div>
+        <div class="meta" id="valRefresco">Actualización automática cada 3 s</div>
+      </div>
+    </section>
+
+    <section class="grid-two">
+      <div class="card">
+        <div class="label">Últimos 10 Registros (/registros?n=10)</div>
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th><th>Fecha UTC</th><th>PM10</th><th>Gas</th><th>Ruido</th><th>Pánico</th><th>Zona</th>
+            </tr>
+          </thead>
+          <tbody id="tbodyRegistros"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="label">Promedio por Hora UTC (/horas)</div>
+        <table>
+          <thead>
+            <tr>
+              <th>Hora UTC</th><th>Lecturas</th><th>PM10 Prom</th>
+            </tr>
+          </thead>
+          <tbody id="tbodyHoras"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="label">Auditoría de Eventos (ESTADO y DATO_RECHAZADO)</div>
+      <table>
+        <thead>
+          <tr><th>ID</th><th>Fecha UTC</th><th>Tipo</th><th>Detalle</th></tr>
+        </thead>
+        <tbody id="tbodyEventos"></tbody>
+      </table>
+    </section>
+  </div>
+
+  <script>
+    function crearCelda(valor) {
+      const td = document.createElement("td");
+      td.textContent = valor === null || valor === undefined ? "--" : String(valor);
+      return td;
+    }
+
+    function mostrarSinConexion(detalle) {
+      const alerta = document.getElementById("alertaConexion");
+      alerta.textContent = "Sin conexión con la API (" + detalle + "). Reintentando cada 3 s...";
+      alerta.style.display = "block";
+      const badge = document.getElementById("badgeSalud");
+      badge.textContent = "API DESCONECTADA";
+      badge.className = "badge err";
+    }
+
+    function limpiarSinConexion() {
+      const alerta = document.getElementById("alertaConexion");
+      alerta.style.display = "none";
+      alerta.textContent = "";
+    }
+
+    async function cargarProyecto() {
+      try {
+        const res = await fetch("/proyecto");
+        if (!res.ok) return;
+        const p = await res.json();
+        document.getElementById("tituloProyecto").textContent = p.nombre || "EcoObra IoT";
+        document.getElementById("descProyecto").textContent = p.descripcion || "";
+      } catch (_) {}
+    }
+
+    async function refrescarPanel() {
+      try {
+        const [rSalud, rUltimo, rLista, rResumen, rHoras, rEventos] = await Promise.all([
+          fetch("/salud"),
+          fetch("/registros/ultimo"),
+          fetch("/registros?n=10"),
+          fetch("/resumen"),
+          fetch("/horas"),
+          fetch("/eventos")
+        ]);
+
+        if (!rSalud.ok) {
+          throw new Error("HTTP " + rSalud.status + " en /salud");
+        }
+        for (const [ruta, respuesta] of [
+          ["/registros/ultimo", rUltimo],
+          ["/registros?n=10", rLista],
+          ["/resumen", rResumen],
+          ["/horas", rHoras],
+          ["/eventos", rEventos]
+        ]) {
+          if (!respuesta.ok && !(ruta === "/registros/ultimo" && respuesta.status === 404)) {
+            throw new Error("HTTP " + respuesta.status + " en " + ruta);
+          }
+        }
+
+        limpiarSinConexion();
+        const salud = await rSalud.json();
+        const bSalud = document.getElementById("badgeSalud");
+        bSalud.textContent = "API OK • BD " + String(salud.bd || "").toUpperCase();
+        bSalud.className = "badge ok";
+
+        if (rUltimo.ok) {
+          const u = await rUltimo.json();
+          document.getElementById("valPolvo").textContent = u.polvo_pm10;
+          document.getElementById("valGas").textContent = u.gas_voc;
+          document.getElementById("valRuido").textContent = u.ruido_db;
+          document.getElementById("metaZona").textContent = "Zona: " + u.zona;
+          document.getElementById("valFecha").textContent = u.fecha;
+
+          const bPan = document.getElementById("badgePanico");
+          if (Number(u.panico) === 1) {
+            bPan.textContent = "PÁNICO: 1 (EMERGENCIA)";
+            bPan.className = "badge err";
+          } else {
+            bPan.textContent = "PÁNICO: 0 (NORMAL)";
+            bPan.className = "badge ok";
+          }
+        } else if (rUltimo.status === 404) {
+          document.getElementById("valFecha").textContent = "Sin registros aún";
+        }
+
+        if (rResumen.ok) {
+          const res = await rResumen.json();
+          document.getElementById("resProm").textContent = res.promedio !== null ? res.promedio : "--";
+          const minTxt = res.minimo !== null ? res.minimo : "--";
+          const maxTxt = res.maximo !== null ? res.maximo : "--";
+          document.getElementById("resDetalle").textContent =
+            "Min: " + minTxt + " | Max: " + maxTxt + " | Total: " + res.total;
+        }
+
+        if (rLista.ok) {
+          const lista = await rLista.json();
+          const tbody = document.getElementById("tbodyRegistros");
+          const filas = lista.map((item) => {
+            const tr = document.createElement("tr");
+            tr.append(
+              crearCelda(item.id),
+              crearCelda(item.fecha),
+              crearCelda(item.polvo_pm10),
+              crearCelda(item.gas_voc),
+              crearCelda(item.ruido_db),
+              crearCelda(item.panico),
+              crearCelda(item.zona)
+            );
+            return tr;
+          });
+          tbody.replaceChildren(...filas);
+        }
+
+        if (rHoras.ok) {
+          const horas = await rHoras.json();
+          const tbodyH = document.getElementById("tbodyHoras");
+          const filasH = horas.map((h) => {
+            const tr = document.createElement("tr");
+            tr.append(
+              crearCelda(h.hora + ":00Z"),
+              crearCelda(h.n),
+              crearCelda(h.promedio)
+            );
+            return tr;
+          });
+          tbodyH.replaceChildren(...filasH);
+        }
+
+        if (rEventos.ok) {
+          const eventos = await rEventos.json();
+          const tbodyE = document.getElementById("tbodyEventos");
+          const filasE = eventos.map((ev) => {
+            const tr = document.createElement("tr");
+            tr.append(
+              crearCelda(ev.id),
+              crearCelda(ev.fecha),
+              crearCelda(ev.tipo),
+              crearCelda(ev.detalle)
+            );
+            return tr;
+          });
+          tbodyE.replaceChildren(...filasE);
+        }
+
+        document.getElementById("valRefresco").textContent =
+          "Último refresco: " + new Date().toLocaleTimeString();
+      } catch (err) {
+        mostrarSinConexion(err.message || "servidor inaccesible");
+      }
+    }
+
+    cargarProyecto();
+    refrescarPanel();
+    setInterval(refrescarPanel, 3000);
+  </script>
+</body>
+</html>

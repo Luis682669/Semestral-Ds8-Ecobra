@@ -1,87 +1,93 @@
-EcoObra IoT - Sistema de Monitoreo para Construcciones
+# EcoObra IoT
 
-**Universidad Tecnológica de Panamá (UTP)**
-**Facultad de Ingeniería de Sistemas Computacionales**
-**Asignatura:** Herramientas de Programación Aplicada IV
-**Facilitador:** Prof. José Collado
-**Equipo:** Luis De Los Rios, Juan Segundo, Jean Batista
+Sistema de monitoreo ambiental y de seguridad para obras de construcción con
+ESP32-S3, MicroPython, MQTT, Flask y MySQL.
 
----
+## Plan de integración
 
-## Descripción del Proyecto
-**EcoObra IoT** es un nodo de monitoreo ambiental diseñado para obras de construcción. Su objetivo es medir en tiempo real los niveles de polvo (PM10) y gases (VOC) para proteger la salud de los trabajadores y comunidades aledañas. El sistema cuenta con alarmas locales (visuales y sonoras), un botón de pánico físico y comunicación en tiempo real hacia la nube mediante MQTT.
+1. `proyecto.py` define los metadatos, los cinco campos comunes y la
+   configuración de MySQL, MQTT y API.
+2. `validacion.py` centraliza estructura, campos obligatorios, tipos estrictos,
+   finitud numérica, rangos y valores permitidos.
+3. `db.py` crea `proyecto_ds8`, las tablas `registros` y `eventos`, restricciones
+   e índice; las inserciones y consultas de valores son parametrizadas.
+4. `ingestor.py` recibe telemetría y estado MQTT, audita mensajes inválidos y
+   recupera conexiones MySQL.
+5. `api.py` ofrece POST autenticado y consultas JSON. `panel.html` actualiza
+   cada 3 segundos y renderiza los datos mediante `textContent`.
+6. `main.py` envía lecturas con MQTT y HTTP de respaldo, anuncia su estado con
+   LWT y guarda respaldo local tras tres fallos consecutivos.
 
-Este repositorio contiene el **Avance 3**, enfocado en la resiliencia de comunicación, telemetría bidireccional y monitoreo de estado.
+## Campos de telemetría
 
-## Características de este Avance (Módulo de Comunicación)
-- **Telemetría JSON:** Transmisión de lecturas de sensores y estado de actuadores cada 2 segundos.
-- **Tolerancia a fallos:** El ESP32 es capaz de detectar caídas de Wi-Fi o del Broker MQTT y reconectarse automáticamente sin detener su funcionamiento local.
-- **Last Will (Testamento):** Si el nodo pierde energía repentinamente, el broker notifica automáticamente su estado `OFFLINE`.
-- **Recepción de Órdenes:** El dispositivo acepta comandos remotos para cambiar el umbral de las alarmas o desactivar el estado de pánico.
-- **Backend Monitor:** Un script en Python que recibe, valida y guarda los datos en archivos CSV, además de registrar eventos de conexión (`ONLINE`, `SIN_DATOS`, `OFFLINE`).
+| Campo | Tipo | Regla |
+|---|---|---|
+| `polvo_pm10` | real | obligatorio, 0–1000; principal para resúmenes |
+| `gas_voc` | real | obligatorio, 0–1000 |
+| `ruido_db` | real | obligatorio, 30–140 |
+| `panico` | entero | obligatorio, 0 o 1 |
+| `zona` | texto | obligatorio, no vacío |
 
----
+## Instalación y configuración
 
-## Esquema de Temas MQTT
+Use Python 3.10+ y MySQL 8+ (o MariaDB con soporte para restricciones `CHECK`).
+Instale las dependencias desde el directorio del proyecto:
 
-| Tema | Dirección | Contenido (Payload) | Retenido |
-| :--- | :--- | :--- | :---: |
-| `utp/ds8/equipo_luis/ecoobra/telemetria` | Dispositivo -> Broker | JSON con polvo, gas, umbral y estado de alarmas | No |
-| `utp/ds8/equipo_luis/ecoobra/estado` | Dispositivo <-> Broker | Texto: `ONLINE` o `OFFLINE` (Last Will) | Sí |
-| `utp/ds8/equipo_luis/ecoobra/ordenes` | Broker -> Dispositivo | JSON con `nuevo_umbral_polvo` o `desactivar_panico` | No |
-
----
-
-## Instrucciones de Ejecución
-
-### 1. Requisitos Previos (Backend)
-Para ejecutar la estación receptora en su computadora, necesita tener Python instalado y la librería `paho-mqtt`.
-Ejecute el siguiente comando en su terminal para instalar las dependencias:
-```bash
-pip install -r requirements.txt
+```powershell
+python -m pip install -r requirements.txt
 ```
 
-### 2. Ejecutar el Nodo (Simulador Wokwi)
-1. Abra el proyecto en Wokwi (Enlace proporcionado en la entrega).
-2. Asegúrese de que los archivos `main.py`, `diagram.json` y `ssd1306.py` estén correctamente cargados.
-3. Presione el botón **Play**. El ESP32 se conectará al Wi-Fi simulado y luego al broker público de HiveMQ.
+Configure antes de iniciar el backend; no almacene contraseñas reales en el
+repositorio:
 
-### 3. Ejecutar el Backend Receptor (VS Code)
-1. Abra la terminal en el directorio de este repositorio.
-2. Ejecute el script del monitor:
-```bash
-python backend_ecoobra.py
-```
-3. El programa comenzará a escuchar los datos en tiempo real, mostrará las alertas en consola y generará automáticamente los archivos `telemetria.csv` y `eventos.csv`.
-
-
-
-## Ejemplos de Órdenes Remotas (JSON)
-
-Para probar la recepción de órdenes, publique los siguientes mensajes en el tema `utp/ds8/equipo_luis/ecoobra/ordenes`:
-
-**Cambiar umbral de polvo (Rango permitido 50-300):**
-```json
-{"nuevo_umbral_polvo": 120}
+```powershell
+$env:ECOOBRA_DB_HOST = "127.0.0.1"
+$env:ECOOBRA_DB_PORT = "3306"
+$env:ECOOBRA_DB_USER = "root"
+$env:ECOOBRA_DB_PASS = "su_clave_mysql"
+$env:ECOOBRA_DB_NAME = "proyecto_ds8"
+$env:ECOOBRA_MQTT_BROKER = "127.0.0.1"
+$env:ECOOBRA_API_KEY = "una-clave-compartida"
 ```
 
-**Desactivar botón de pánico remotamente:**
-```json
-{"desactivar_panico": true}
+La cuenta MySQL necesita permiso para crear la base y tablas. En el ESP32,
+configure SSID/contraseña Wi-Fi, dirección del broker y API, y el mismo valor
+de `ECOOBRA_API_KEY` en `API_KEY` de `main.py`. El MQ-135 debe conectarse con
+divisor resistivo al pin configurado; la escala de gas es una lectura ADC
+normalizada y requiere calibración para representar ppm reales.
+
+## Ejecución
+
+Inicie el ingestor MQTT y la API Flask en terminales separadas:
+
+```powershell
+python ingestor.py --grupo g1
+python api.py
 ```
-## Comportamiento Local ante Fallos de Conexión
-Mientras el dispositivo no tiene conexión Wi-Fi o MQTT:
-1. **Operación autónoma ininterrumpida:** El bucle de sensores sigue leyendo polvo, gas y botón de pánico cada 2 segundos y accionando los indicadores locales (LED RGB / pantalla TFT y actuador) sin bloquearse.
-2. **Reconexión con espera creciente (Exponential Backoff):** El nodo intenta reconectar el Wi-Fi y el cliente MQTT iniciando en 5 segundos y duplicando el tiempo en cada fallo (5 s, 10 s, 20 s, 40 s) hasta un tope máximo de 60 segundos, restableciéndose a 5 segundos en cuanto vuelve la conexión.
 
-## Registro de Pruebas Documentadas
+El topic esperado por defecto es `utp/ds8/g1/telemetria`; el topic de estado es
+`utp/ds8/g1/estado`. La API y el panel se sirven en `http://localhost:5000/`.
+Para una instalación directa por HTTP, establezca `MODO_SOLO_HTTP = True` en el
+firmware. La validación y autenticación de la API son las mismas.
 
-| Escenario | Cómo se provocó | Resultado esperado | Resultado observado |
-| :--- | :--- | :--- | :--- |
-| 1. Telemetría nominal | Encendido del nodo con aire limpio conectado al broker | Publicación JSON cada 2 s, validación exitosa en receptor, estado `ONLINE` y guardado en CSV | Se reciben tramas cada 2 s, el backend valida rangos de polvo/gas y las registra en el CSV |
-| 2. Cambio de umbral válido | Publicación MQTT de `{"umbral_polvo": 180}` en el tema de órdenes | El nodo actualiza el umbral y muestra confirmación en consola | Umbral actualizado a 180.0 µg/m³ inmediatamente sin errores |
-| 3. Orden con valor o JSON inválido | Envío de `{"desactivar_panico": "texto"}` y luego `{json_roto` | Avisos diferenciados: error de validación de tipo booleano en el primero y error de formato JSON en el segundo | Consola distingue explícitamente el aviso de validación de `desactivar_panico` frente al error de sintaxis JSON |
-| 4. Telemetría fuera de rango | Envío manual al tema de telemetría de `{"polvo": 50, "gas": -25, "estado_actuador": "SEGURO"}` | El receptor descarta el mensaje por gas negativo, no guarda en CSV y no actualiza el estado del monitor | Mensaje rechazado por el validador de rangos sin detener la ejecución de `backend_ecoobra.py` |
-| 5. Silencio de datos (`SIN_DATOS`) | Pausa del envío de telemetría manteniendo la conexión TCP activa por más de 7 segundos | Al superar el umbral configurable de 7 s (> 3 intervalos), el monitor registra el cambio a `SIN_DATOS` | El monitor detectó los 7 s de silencio y registró la transición `ONLINE` -> `SIN_DATOS` en el CSV de eventos |
-| 6. Caída abrupta y Last Will (`OFFLINE`) | Desconexión física de la energía del ESP32 | El broker publica el testamento `OFFLINE` retenido y el receptor registra el cambio a `OFFLINE` | El receptor capturó el Last Will y registró el evento `OFFLINE` de inmediato |
-| 7. Reconexión con Backoff | Apagado temporal del broker MQTT durante 40 segundos | El nodo sigue evaluando alertas localmente y espacia los reintentos (5 s, 10 s, 20 s...) hasta reconectar y publicar `ONLINE` | Los sensores locales siguieron activos y la reconexión se efectuó con espera creciente hasta restaurar `ONLINE` |
+## API
+
+- `POST /registros`: requiere `X-API-Key`; responde `201` con el ID, `400` ante
+  telemetría inválida, `401` si la clave es incorrecta y `500` ante error MySQL.
+- `GET /registros?n=10`: últimos 1–100 registros.
+- `GET /registros/ultimo`: último registro o `404` cuando no hay datos.
+- `GET /resumen`, `GET /horas`, `GET /salud`, `GET /proyecto`.
+- `GET /eventos`: auditoría reciente (`ESTADO` y `DATO_RECHAZADO`).
+
+## Firmware y tolerancia a fallos
+
+El firmware lee PMS5003, MQ-135, KY-038 y el botón táctil, usando los nombres
+del modelo central. Publica el Last Will `offline` y estado `online`; usa QoS 1
+para telemetría MQTT. HTTP acepta únicamente `200`/`201` como envío exitoso y
+cierra la respuesta en `finally`. Si MQTT y HTTP fallan, se incrementa el
+contador; al tercer fallo se activa la alerta local y se anexa la lectura a
+`respaldo_local.csv`.
+
+`backend_ecoobra.py`, `index.html` y `app.js` corresponden al backend/dashboard
+anterior (PostgreSQL y esquema de telemetría distinto). La integración actual
+se ejecuta con `ingestor.py`, `api.py` y `panel.html`.
