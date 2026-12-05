@@ -20,13 +20,9 @@ def generar_muestra():
         if "permitidos" in c and c["permitidos"]:
             d[n] = random.choice(c["permitidos"])
         elif c["tipo"] == "real":
-            lo = c.get("minimo", 0)
-            hi = c.get("maximo", 100)
-            d[n] = round(random.uniform(lo, hi), 1)
+            d[n] = round(random.uniform(c.get("minimo", 0), c.get("maximo", 100)), 1)
         elif c["tipo"] == "entero":
-            lo = int(c.get("minimo", 0))
-            hi = int(c.get("maximo", 100))
-            d[n] = random.randint(lo, hi)
+            d[n] = random.randint(int(c.get("minimo", 0)), int(c.get("maximo", 100)))
     return d
 
 

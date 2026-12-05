@@ -1,41 +1,37 @@
+"""Simulador MQTT local del nodo EcoObra (para pruebas sin ESP32 físico)."""
 import json
 import random
 import time
 import paho.mqtt.client as mqtt
-from proyecto import (
-    EJEMPLO,
-    MQTT_BROKER,
-    MQTT_PASS,
-    MQTT_PORT,
-    MQTT_USER,
-    TOPIC_ESTADO,
-    TOPIC_TELEMETRIA,
-)
+import proyecto
 
-ZONA_DEFECTO = EJEMPLO.get("zona", "Frente_A")
+cliente = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="simulador-g1")
+if proyecto.MQTT_USER:
+    cliente.username_pw_set(proyecto.MQTT_USER, proyecto.MQTT_PASS)
 
-cliente = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="simulador_ecoobra_g1")
-if MQTT_USER:
-    cliente.username_pw_set(MQTT_USER, MQTT_PASS)
-cliente.will_set(TOPIC_ESTADO, "offline", qos=1, retain=True)
-
-cliente.connect(MQTT_BROKER, MQTT_PORT, keepalive=15)
+cliente.will_set(proyecto.TOPIC_ESTADO, "offline", qos=1, retain=True)
+cliente.connect(proyecto.MQTT_BROKER, proyecto.MQTT_PORT)
 cliente.loop_start()
-cliente.publish(TOPIC_ESTADO, "online", qos=1, retain=True)
+cliente.publish(proyecto.TOPIC_ESTADO, "online", qos=1, retain=True)
+print("[SIMULADOR] Conectado a %s:%d -> %s" % (proyecto.MQTT_BROKER, proyecto.MQTT_PORT, proyecto.TOPIC_TELEMETRIA))
 
 try:
     while True:
-        payload = json.dumps({
-            "polvo_pm10": round(random.uniform(25.0, 280.0), 2),
-            "gas_voc": round(random.uniform(15.0, 120.0), 2),
-            "ruido_db": round(random.uniform(48.0, 92.0), 2),
-            "panico": 0,
-            "zona": ZONA_DEFECTO
-        })
-        cliente.publish(TOPIC_TELEMETRIA, payload, qos=1)
-        print("[SIMULADOR TX]", payload)
-        time.sleep(3.0)
+        payload = {
+            "polvo_pm10": round(random.uniform(25.0, 280.0), 1),
+            "gas_voc": round(random.uniform(5.0, 150.0), 1),
+            "ruido_db": round(random.uniform(45.0, 95.0), 1),
+            "panico": 1 if random.random() < 0.1 else 0,
+            "zona": proyecto.EJEMPLO["zona"],
+        }
+        texto = json.dumps(payload)
+        cliente.publish(proyecto.TOPIC_TELEMETRIA, texto, qos=1)
+        print("[SIMULADOR TX]", texto)
+        time.sleep(3)
 except KeyboardInterrupt:
-    cliente.publish(TOPIC_ESTADO, "offline", qos=1, retain=True)
+    cliente.publish(proyecto.TOPIC_ESTADO, "offline", qos=1, retain=True)
+    time.sleep(0.3)
+    print("\n[SIMULADOR] Detenido (estado offline publicado).")
+finally:
     cliente.loop_stop()
     cliente.disconnect()

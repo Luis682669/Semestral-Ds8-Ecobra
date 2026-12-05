@@ -1,4 +1,4 @@
-"""Ingestor MQTT resiliente hacia MySQL (compatible con Lab 13-14)."""
+"""Ingestor MQTT resiliente hacia MySQL (TODO 8 — temas de 4 niveles)."""
 import argparse
 import json
 
@@ -54,7 +54,7 @@ def main(argv=None):
         try:
             return operacion(obtener_conexion())
         except db.Error as error:
-            print("Error MySQL (el ingestor continúa activo):", error)
+            print("Error MySQL (el ingestor continua activo):", error)
             cerrar_conexion()
             return None
 
@@ -63,14 +63,14 @@ def main(argv=None):
             cliente.subscribe([(tema_datos, 1), (tema_estado, 1)])
             print("Conectado al broker; escuchando", base)
         else:
-            print("El broker rechazó la conexión (%s): revisa --usuario y --clave" % codigo)
+            print("El broker rechazo la conexion (%s): revisa --usuario y --clave" % codigo)
 
     def al_mensaje(_cliente, _datos, mensaje):
         nonlocal guardados
         try:
             texto = mensaje.payload.decode("utf-8").strip()
         except UnicodeDecodeError as error:
-            detalle = "UTF-8 inválido: %s" % error
+            detalle = "UTF-8 invalido: %s" % error
             persistir(lambda con: db.registrar_evento(con, "DATO_RECHAZADO", detalle))
             print("DATO_RECHAZADO:", detalle)
             return
@@ -87,7 +87,7 @@ def main(argv=None):
         try:
             registro = json.loads(texto)
         except json.JSONDecodeError as error:
-            detalle = "JSON inválido: %s" % error.msg
+            detalle = "JSON invalido: %s" % error.msg
             persistir(lambda con: db.registrar_evento(con, "DATO_RECHAZADO", detalle))
             print("DATO_RECHAZADO:", detalle)
             return
@@ -103,12 +103,12 @@ def main(argv=None):
         id_nuevo = persistir(lambda con: db.insertar(con, resultado))
         if id_nuevo is not None:
             guardados += 1
-            print("Guardado #%d (sesión: %d): %s" % (id_nuevo, guardados, texto[:60]))
+            print("Guardado #%d (sesion: %d): %s" % (id_nuevo, guardados, texto[:60]))
 
     try:
         conexion = db.conectar(args.db)
     except db.Error as error:
-        print("MySQL no disponible al iniciar; se reintentará al recibir mensajes:", error)
+        print("MySQL no disponible al iniciar; se reintentara al recibir mensajes:", error)
         cerrar_conexion()
 
     cliente = mqtt.Client(
@@ -131,7 +131,7 @@ def main(argv=None):
     try:
         cliente.loop_forever()
     except KeyboardInterrupt:
-        print("Fin. Registros guardados en esta sesión:", guardados)
+        print("Fin. Registros guardados en esta sesion:", guardados)
     finally:
         cerrar_conexion()
         cliente.disconnect()

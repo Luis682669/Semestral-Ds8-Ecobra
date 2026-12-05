@@ -1,4 +1,4 @@
-"""Persistencia MySQL para telemetría y auditoría de EcoObra (compatible con Lab 13-14)."""
+"""Persistencia MySQL para telemetría y auditoría de EcoObra (TODO 1 a 6)."""
 import csv
 import re
 import threading
@@ -20,7 +20,7 @@ _LOCK_ESQUEMA = threading.Lock()
 
 def _identificador(valor):
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", valor):
-        raise ValueError("Identificador SQL no válido: %r" % valor)
+        raise ValueError("Identificador SQL no valido: %r" % valor)
     return "`%s`" % valor
 
 
@@ -32,7 +32,7 @@ def literal(valor):
 
 
 def definicion_columna(campo):
-    """Genera una columna SQL con NOT NULL y CHECK a partir de proyecto.py."""
+    """TODO 1: Genera una columna SQL con NOT NULL y CHECK a partir de proyecto.py."""
     nombre = campo["nombre"]
     partes = [_identificador(nombre), TIPOS_SQL[campo["tipo"]]]
     if campo.get("obligatorio"):
@@ -88,7 +88,7 @@ def esquema():
 
 
 def ahora():
-    """Fecha y hora UTC en formato ISO 8601 (ej. 2026-12-01T13:30:05Z)."""
+    """Fecha y hora UTC en formato ISO 8601 (ej. 2026-12-04T18:30:05Z)."""
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
@@ -142,7 +142,7 @@ def conectar(database=None):
 
 
 def insertar(con, datos):
-    """Inserta telemetría validada con parámetros %s y devuelve el id generado."""
+    """TODO 2: Inserta telemetría validada con parámetros %s y devuelve el id generado."""
     columnas = ["fecha"] + COLUMNAS
     sql = "INSERT INTO %s (%s) VALUES (%s)" % (
         _identificador(TABLA),
@@ -168,7 +168,7 @@ def registrar_evento(con, tipo, detalle=""):
 
 
 def ultimos(con, n=10):
-    """Devuelve los últimos n registros ordenados del más reciente al más antiguo."""
+    """TODO 3: Últimos n registros ordenados del más reciente al más antiguo."""
     sql = "SELECT * FROM %s ORDER BY `id` DESC LIMIT %%s" % _identificador(TABLA)
     with con.cursor(dictionary=True) as cursor:
         cursor.execute(sql, (int(n),))
@@ -182,7 +182,7 @@ def ultimo(con):
 
 
 def promedio_por_hora(con):
-    """Agrupa promedios del campo principal (1 decimal) y cantidad n por hora UTC."""
+    """TODO 4: Promedio del campo principal (1 decimal) y cantidad n agrupados por hora."""
     sql = (
         "SELECT SUBSTR(`fecha`, 1, 13) AS `hora`, "
         "ROUND(AVG(%s), 1) AS `promedio`, COUNT(*) AS `n` "
@@ -196,7 +196,7 @@ def promedio_por_hora(con):
 
 
 def resumen(con):
-    """Devuelve total, mínimo, máximo y promedio (1 decimal) del campo principal."""
+    """TODO 5: Total, mínimo, máximo y promedio (1 decimal) del campo principal."""
     campo = _identificador(CAMPO_PRINCIPAL)
     sql = (
         "SELECT COUNT(*) AS `total`, MIN(%s) AS `minimo`, "
@@ -221,7 +221,7 @@ def listar_eventos(con, n=15):
 
 
 def exportar_csv(con, ruta):
-    """Exporta todos los registros en orden de id y devuelve la cantidad de filas."""
+    """TODO 6: Exporta todos los registros en orden de id y devuelve el total de filas."""
     columnas = ["fecha"] + COLUMNAS
     sql = "SELECT %s FROM %s ORDER BY `id`" % (
         ", ".join(_identificador(nombre) for nombre in columnas),

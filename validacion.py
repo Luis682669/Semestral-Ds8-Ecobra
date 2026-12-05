@@ -1,76 +1,59 @@
+"""Validación estricta de mensajes según proyecto.py (TODO 7)."""
 import math
 from proyecto import CAMPOS
 
 
 def validar(d):
-    """Devuelve el problema encontrado, o None si el mensaje es válido."""
+    """Devuelve un texto con el problema, o None si el mensaje es válido."""
     if not isinstance(d, dict):
         return "no es un objeto JSON"
 
     for c in CAMPOS:
-        n = c["nombre"]
-        if n not in d or d[n] is None:
-            if c.get("obligatorio"):
-                return "falta el campo %s" % n
+        nombre = c["nombre"]
+        obligatorio = c.get("obligatorio", False)
+
+        if nombre not in d or d[nombre] is None:
+            if obligatorio:
+                return "falta el campo %s" % nombre
             continue
 
-        v = d[n]
+        valor = d[nombre]
         tipo = c["tipo"]
 
         if tipo == "texto":
-            if not isinstance(v, str) or not v.strip():
-                return "%s debe ser un texto no vacio" % n
+            if not isinstance(valor, str) or not valor.strip():
+                return "el campo %s debe ser texto no vacio" % nombre
         elif tipo == "entero":
-            if isinstance(v, bool) or not isinstance(v, int):
-                return "%s debe ser un entero" % n
+            if isinstance(valor, bool) or not isinstance(valor, int):
+                return "el campo %s debe ser entero" % nombre
+            if not math.isfinite(valor):
+                return "el campo %s debe ser finito" % nombre
         elif tipo == "real":
-            if isinstance(v, bool) or not isinstance(v, (int, float)):
-                return "%s debe ser un numero" % n
-            try:
-                finito = math.isfinite(v)
-            except OverflowError:
-                finito = False
-            if not finito:
-                return "%s debe ser un numero finito" % n
+            if isinstance(valor, bool) or not isinstance(valor, (int, float)):
+                return "el campo %s debe ser numerico" % nombre
+            if not math.isfinite(valor):
+                return "el campo %s debe ser finito" % nombre
 
-        if "minimo" in c and v < c["minimo"]:
-            return "%s es menor que %s" % (n, c["minimo"])
-        if "maximo" in c and v > c["maximo"]:
-            return "%s es mayor que %s" % (n, c["maximo"])
-        if "permitidos" in c and v not in c["permitidos"]:
-            return "%s debe ser uno de %s" % (n, c["permitidos"])
+        if "minimo" in c and c["minimo"] is not None and valor < c["minimo"]:
+            return "el campo %s es menor que el minimo (%s)" % (nombre, c["minimo"])
+        if "maximo" in c and c["maximo"] is not None and valor > c["maximo"]:
+            return "el campo %s supera el maximo (%s)" % (nombre, c["maximo"])
+        if "permitidos" in c and c["permitidos"] and valor not in c["permitidos"]:
+            return "el campo %s no esta en los valores permitidos %s" % (nombre, c["permitidos"])
 
     return None
 
 
-def validar_registro(datos):
-    """
-    Valida estructura, obligatoriedad, tipos estrictos (sin bool en numéricos),
-    finitud (math.isfinite) y rangos/valores permitidos según proyecto.py.
-    Retorna: (True, datos_normalizados) o (False, motivo_exacto).
-    """
-    problema = validar(datos)
-    if problema is not None:
-        return False, problema
+def validar_registro(d):
+    """Envoltorio que retorna (True, registro_limpio) o (False, mensaje_error)."""
+    error = validar(d)
+    if error is not None:
+        return False, error
 
     limpio = {}
-
-    for regla in CAMPOS:
-        nombre = regla["nombre"]
-        if nombre not in datos or datos[nombre] is None:
-            continue
-
-        valor = datos[nombre]
-        tipo = regla["tipo"]
-
-        if tipo == "real":
-            num = float(valor)
-            limpio[nombre] = round(num, 2)
-
-        elif tipo == "entero":
-            limpio[nombre] = valor
-
-        elif tipo == "texto":
-            limpio[nombre] = valor.strip()
-
+    for c in CAMPOS:
+        nombre = c["nombre"]
+        if nombre in d and d[nombre] is not None:
+            valor = d[nombre]
+            limpio[nombre] = valor.strip() if c["tipo"] == "texto" else valor
     return True, limpio

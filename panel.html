@@ -1,301 +1,1393 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EcoObra IoT — Panel de Monitoreo</title>
+  <title>EcoObra IoT — Centro de Control Ambiental</title>
+
+  <!-- Tipografía Inter + JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slatebg: '#060a14',
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Lucide Icons & Chart.js CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+
   <style>
     :root {
-      --bg: #07111f; --surface: #0f1b2c; --border: #26364d;
-      --text: #f1f5f9; --muted: #94a3b8;
-      --ok: #22c55e; --warn: #f59e0b; --err: #ef4444; --accent: #38bdf8;
+      color-scheme: dark;
     }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; }
-    .container { max-width: 1280px; margin: 0 auto; }
 
-    #alertaConexion {
+    body {
+      background-color: #060a14;
+      background-image:
+        radial-gradient(ellipse 80% 50% at 15% -10%, rgba(56, 189, 248, 0.14), transparent 60%),
+        radial-gradient(ellipse 65% 45% at 88% 0%, rgba(129, 140, 248, 0.13), transparent 55%),
+        radial-gradient(ellipse 50% 45% at 50% 105%, rgba(16, 185, 129, 0.08), transparent 60%);
+      transition: background-image 0.5s ease;
+    }
+
+    body.modo-panico {
+      background-image:
+        radial-gradient(ellipse 85% 55% at 50% -10%, rgba(239, 68, 68, 0.28), transparent 60%),
+        radial-gradient(ellipse 60% 45% at 15% 85%, rgba(239, 68, 68, 0.12), transparent 55%),
+        radial-gradient(ellipse 50% 45% at 90% 90%, rgba(129, 140, 248, 0.08), transparent 55%);
+    }
+
+    /* Superficies Glassmorphism */
+    .glass {
+      background: linear-gradient(145deg, rgba(15, 23, 42, 0.72), rgba(15, 23, 42, 0.48));
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+      box-shadow: 0 12px 32px -12px rgba(2, 6, 23, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                  border-color 0.28s ease,
+                  box-shadow 0.28s ease;
+    }
+
+    .glass-hover:hover {
+      transform: translateY(-3px);
+      border-color: rgba(56, 189, 248, 0.32);
+      box-shadow: 0 20px 40px -15px rgba(14, 165, 233, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    }
+
+    /* Sidebar colapsable */
+    #sidebar {
+      width: 260px;
+      transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1), transform 0.3s ease;
+    }
+
+    #sidebar.collapsed {
+      width: 82px;
+    }
+
+    #sidebar.collapsed .nav-label,
+    #sidebar.collapsed .brand-text,
+    #sidebar.collapsed .sidebar-card-full {
+      opacity: 0;
+      width: 0;
+      overflow: hidden;
+      pointer-events: none;
+      margin: 0;
+      padding: 0;
       display: none;
-      background: rgba(239, 68, 68, 0.16);
-      border: 1px solid var(--err);
-      color: #fecaca;
-      padding: 12px 16px;
-      border-radius: 10px;
-      margin-bottom: 16px;
-      font-weight: 600;
     }
 
-    header {
-      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
-      background: var(--surface); border: 1px solid var(--border);
-      padding: 16px 20px; border-radius: 12px; margin-bottom: 18px;
+    #sidebar.collapsed .nav-item {
+      justify-content: center;
+      padding-left: 0;
+      padding-right: 0;
     }
-    h1 { margin: 0; font-size: 1.35rem; }
-    .sub { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
-    .badges { display: flex; gap: 8px; flex-wrap: wrap; }
-    .badge { padding: 5px 12px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; border: 1px solid var(--border); }
-    .ok { background: rgba(34, 197, 94, 0.18); color: var(--ok); border-color: var(--ok); }
-    .warn { background: rgba(245, 158, 11, 0.18); color: var(--warn); border-color: var(--warn); }
-    .err { background: rgba(239, 68, 68, 0.18); color: var(--err); border-color: var(--err); }
 
-    .grid-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 14px; margin-bottom: 18px; }
-    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
-    .label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
-    .val { font-size: 1.85rem; font-weight: 700; }
-    .unit { font-size: 0.9rem; color: var(--muted); font-weight: 400; }
-    .meta { color: var(--muted); font-size: 0.8rem; margin-top: 6px; }
+    #sidebar.collapsed .collapse-icon {
+      transform: rotate(180deg);
+    }
 
-    .grid-two { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; margin-bottom: 18px; }
-    @media (max-width: 900px) { .grid-two { grid-template-columns: 1fr; } }
+    /* Animaciones de entrada escalonadas (staggered) */
+    @keyframes staggerIn {
+      0% {
+        opacity: 0;
+        transform: translateY(18px) scale(0.985);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
 
-    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; margin-top: 8px; }
-    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); }
-    th { color: var(--muted); font-weight: 600; }
+    .stagger {
+      opacity: 0;
+      animation: staggerIn 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .delay-1 { animation-delay: 60ms; }
+    .delay-2 { animation-delay: 120ms; }
+    .delay-3 { animation-delay: 180ms; }
+    .delay-4 { animation-delay: 240ms; }
+    .delay-5 { animation-delay: 320ms; }
+    .delay-6 { animation-delay: 400ms; }
+    .delay-7 { animation-delay: 480ms; }
+    .delay-8 { animation-delay: 560ms; }
+
+    /* Pulso de estado en vivo y emergencia */
+    @keyframes pingSlow {
+      0% { transform: scale(1); opacity: 0.9; }
+      75%, 100% { transform: scale(2.2); opacity: 0; }
+    }
+
+    .pulse-ring {
+      animation: pingSlow 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+    }
+
+    @keyframes panicGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5); }
+      50% { box-shadow: 0 0 22px 2px rgba(239, 68, 68, 0.35); }
+    }
+
+    .panic-active {
+      animation: panicGlow 1.4s ease-in-out infinite;
+    }
+
+    /* Scrollbar estilizado */
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); }
+    ::-webkit-scrollbar-thumb { background: rgba(71, 85, 105, 0.6); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.85); }
   </style>
 </head>
-<body>
-  <div class="container">
-    <div id="alertaConexion" role="alert"></div>
 
-    <header>
-      <div>
-        <h1 id="tituloProyecto">EcoObra IoT</h1>
-        <div class="sub" id="descProyecto">Conectando con la API REST...</div>
-      </div>
-      <div class="badges">
-        <span id="badgeSalud" class="badge warn">VERIFICANDO API...</span>
-        <span id="badgePanico" class="badge ok">PÁNICO: 0 (NORMAL)</span>
-      </div>
-    </header>
+<body class="text-slate-100 font-sans antialiased selection:bg-sky-500/30 selection:text-sky-200 overflow-x-hidden">
+  <!-- Backdrop móvil para el sidebar -->
+  <div id="mobileOverlay" class="fixed inset-0 z-30 bg-slate-950/70 backdrop-blur-sm hidden lg:hidden"></div>
 
-    <section class="grid-kpi">
-      <div class="card">
-        <div class="label">Polvo PM10 (Principal)</div>
-        <div class="val"><span id="valPolvo">--</span> <span class="unit">µg/m³</span></div>
-        <div class="meta" id="metaZona">Zona: --</div>
-      </div>
-      <div class="card">
-        <div class="label">Gas VOC (MQ-135)</div>
-        <div class="val"><span id="valGas">--</span> <span class="unit">ppm</span></div>
-        <div class="meta">Rango físico: 0 – 1000 ppm</div>
-      </div>
-      <div class="card">
-        <div class="label">Ruido Ambiental (KY-038)</div>
-        <div class="val"><span id="valRuido">--</span> <span class="unit">dB</span></div>
-        <div class="meta">Rango físico: 30 – 140 dB</div>
-      </div>
-      <div class="card">
-        <div class="label">Resumen PM10 (MySQL)</div>
-        <div class="val"><span id="resProm">--</span> <span class="unit">prom</span></div>
-        <div class="meta" id="resDetalle">Min: -- | Max: -- | Total: 0</div>
-      </div>
-      <div class="card">
-        <div class="label">Última Lectura (UTC)</div>
-        <div class="val" style="font-size: 1.1rem; margin-top: 8px;" id="valFecha">--</div>
-        <div class="meta" id="valRefresco">Actualización automática cada 3 s</div>
-      </div>
-    </section>
+  <div class="min-h-screen flex">
+    <!-- ==================== SIDEBAR COLAPSABLE ==================== -->
+    <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen shrink-0 -translate-x-full lg:translate-x-0 flex flex-col border-r border-slate-800/80 bg-slate-950/80 backdrop-blur-xl">
+      <!-- Marca + botón colapsar -->
+      <div class="h-[72px] px-4 flex items-center justify-between border-b border-slate-800/70">
+        <div class="flex items-center gap-3 overflow-hidden">
+          <div class="w-10 h-10 shrink-0 rounded-xl bg-gradient-to-br from-sky-400 via-cyan-500 to-indigo-600 p-[1px] shadow-lg shadow-sky-500/20">
+            <div class="w-full h-full rounded-[11px] bg-slate-950/85 flex items-center justify-center">
+              <i data-lucide="activity" class="w-5 h-5 text-sky-400"></i>
+            </div>
+          </div>
+          <div class="brand-text whitespace-nowrap">
+            <h1 id="sidebarTitle" class="text-base font-bold tracking-tight bg-gradient-to-r from-white to-sky-300 bg-clip-text text-transparent">EcoObra IoT</h1>
+            <p class="text-[11px] text-slate-400 font-medium">Monitoreo Ambiental</p>
+          </div>
+        </div>
 
-    <section class="grid-two">
-      <div class="card">
-        <div class="label">Últimos 10 Registros (/registros?n=10)</div>
-        <table>
-          <thead>
-            <tr>
-              <th>ID</th><th>Fecha UTC</th><th>PM10</th><th>Gas</th><th>Ruido</th><th>Pánico</th><th>Zona</th>
-            </tr>
-          </thead>
-          <tbody id="tbodyRegistros"></tbody>
-        </table>
+        <button id="btnCollapse" title="Colapsar barra lateral" class="hidden lg:flex w-8 h-8 items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 transition">
+          <i data-lucide="panel-left-close" class="w-4 h-4 collapse-icon transition-transform duration-300"></i>
+        </button>
       </div>
 
-      <div class="card">
-        <div class="label">Promedio por Hora UTC (/horas)</div>
-        <table>
-          <thead>
-            <tr>
-              <th>Hora UTC</th><th>Lecturas</th><th>PM10 Prom</th>
-            </tr>
-          </thead>
-          <tbody id="tbodyHoras"></tbody>
-        </table>
-      </div>
-    </section>
+      <!-- Navegación -->
+      <nav class="flex-1 px-3 py-5 space-y-1.5 overflow-y-auto">
+        <p class="nav-label px-3 mb-2 text-[10px] font-semibold uppercase tracking-widest text-slate-500">Navegación</p>
 
-    <section class="card">
-      <div class="label">Auditoría de Eventos (ESTADO y DATO_RECHAZADO)</div>
-      <table>
-        <thead>
-          <tr><th>ID</th><th>Fecha UTC</th><th>Tipo</th><th>Detalle</th></tr>
-        </thead>
-        <tbody id="tbodyEventos"></tbody>
-      </table>
-    </section>
+        <a href="#sec-resumen" data-nav="resumen" class="nav-item active group flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-sky-500/15 text-sky-300 border border-sky-500/25 font-medium text-sm transition-all">
+          <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0"></i>
+          <span class="nav-label whitespace-nowrap">Panel General</span>
+        </a>
+
+        <a href="#sec-graficas" data-nav="graficas" class="nav-item group flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent font-medium text-sm transition-all">
+          <i data-lucide="line-chart" class="w-4 h-4 shrink-0 group-hover:text-sky-400 transition-colors"></i>
+          <span class="nav-label whitespace-nowrap">Analítica &amp; Gráficas</span>
+        </a>
+
+        <a href="#sec-registros" data-nav="registros" class="nav-item group flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent font-medium text-sm transition-all">
+          <i data-lucide="database" class="w-4 h-4 shrink-0 group-hover:text-indigo-400 transition-colors"></i>
+          <span class="nav-label whitespace-nowrap">Telemetría Reciente</span>
+        </a>
+
+        <a href="#sec-auditoria" data-nav="auditoria" class="nav-item group flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent font-medium text-sm transition-all">
+          <i data-lucide="shield-alert" class="w-4 h-4 shrink-0 group-hover:text-amber-400 transition-colors"></i>
+          <span class="nav-label whitespace-nowrap">Auditoría MQTT</span>
+        </a>
+
+        <div class="pt-4 mt-4 border-t border-slate-800/70">
+          <p class="nav-label px-3 mb-2 text-[10px] font-semibold uppercase tracking-widest text-slate-500">Acciones Rápidas</p>
+
+          <button id="btnToggleMode" type="button" class="nav-item w-full group flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 font-medium text-sm transition-all">
+            <i data-lucide="sparkles" class="w-4 h-4 shrink-0 text-violet-400"></i>
+            <span id="txtToggleMode" class="nav-label whitespace-nowrap">Cambiar a Modo Demo</span>
+          </button>
+
+          <button id="btnExportCsv" type="button" class="nav-item w-full group flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 font-medium text-sm transition-all">
+            <i data-lucide="download" class="w-4 h-4 shrink-0 text-emerald-400"></i>
+            <span class="nav-label whitespace-nowrap">Exportar Vista CSV</span>
+          </button>
+        </div>
+      </nav>
+
+      <!-- Tarjeta inferior de nodo ESP32 -->
+      <div class="p-3 border-t border-slate-800/70">
+        <div class="sidebar-card-full rounded-xl p-3.5 bg-gradient-to-br from-slate-900/90 to-slate-900/40 border border-slate-800">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+              <i data-lucide="cpu" class="w-3.5 h-3.5 text-sky-400"></i> Nodo ESP32-S3
+            </span>
+            <span id="sidebarNodeBadge" class="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">ONLINE</span>
+          </div>
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            Tópico: <span class="font-mono text-slate-300">utp/ds8/g1/ecoobra</span>
+          </p>
+          <p id="sidebarLastSync" class="text-[11px] text-slate-500 mt-1.5 font-mono">Sync: --:--:--</p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ==================== CONTENIDO PRINCIPAL ==================== -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <!-- BARRA SUPERIOR (TOPBAR) -->
+      <header class="sticky top-0 z-20 h-[72px] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 border-b border-slate-800/70 bg-slate-950/65 backdrop-blur-xl">
+        <div class="flex items-center gap-3 flex-1 max-w-xl">
+          <button id="btnMobileMenu" class="lg:hidden p-2 rounded-xl text-slate-300 hover:bg-slate-800/80 transition">
+            <i data-lucide="menu" class="w-5 h-5"></i>
+          </button>
+
+          <!-- Buscador interactivo -->
+          <div class="relative flex-1 group">
+            <i data-lucide="search" class="w-4 h-4 text-slate-500 group-focus-within:text-sky-400 absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors"></i>
+            <input
+              id="searchInput"
+              type="text"
+              placeholder="Buscar por zona, ID, fecha o estado..."
+              class="w-full pl-10 pr-4 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-sm text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-sky-500/60 focus:ring-2 focus:ring-sky-500/20 transition-all"
+            />
+          </div>
+        </div>
+
+        <!-- Indicadores + Notificaciones + Perfil -->
+        <div class="flex items-center gap-2.5 sm:gap-3">
+          <!-- Badge Estado API -->
+          <div id="badgeApi" class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">
+            <span class="relative flex h-2 w-2">
+              <span id="apiDotPing" class="pulse-ring absolute inline-flex h-full w-full rounded-full bg-emerald-400"></span>
+              <span id="apiDotCore" class="relative inline-flex rounded-full h-2 w-2 bg-emerald-400"></span>
+            </span>
+            <span id="badgeApiText">CONECTANDO...</span>
+          </div>
+
+          <!-- Badge Pánico -->
+          <div id="badgePanico" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-800/80 text-slate-300 border border-slate-700/80 transition-all">
+            <i data-lucide="shield-check" id="iconPanico" class="w-3.5 h-3.5 text-emerald-400"></i>
+            <span id="textPanico">PÁNICO: 0</span>
+          </div>
+
+          <!-- Botón Notificaciones -->
+          <div class="relative">
+            <button id="btnNotif" type="button" class="relative p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 text-slate-300 hover:text-white hover:border-slate-700 transition">
+              <i data-lucide="bell" class="w-4 h-4"></i>
+              <span id="notifCount" class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-[10px] font-bold text-white flex items-center justify-center shadow-lg shadow-rose-500/40">3</span>
+            </button>
+
+            <!-- Dropdown Notificaciones -->
+            <div id="notifMenu" class="hidden absolute right-0 mt-2.5 w-80 sm:w-96 rounded-2xl glass border border-slate-700/70 shadow-2xl overflow-hidden z-50">
+              <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Alertas y Eventos Recientes</span>
+                <span id="notifStatusTag" class="text-[10px] font-mono text-sky-400">En vivo</span>
+              </div>
+              <div id="notifList" class="max-h-72 overflow-y-auto divide-y divide-slate-800/70"></div>
+            </div>
+          </div>
+
+          <!-- Perfil de Usuario -->
+          <div class="flex items-center gap-2.5 pl-2 sm:pl-3 border-l border-slate-800">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-sky-500 to-indigo-500 flex items-center justify-center text-xs font-bold text-white shadow-md shadow-indigo-500/25">
+              EO
+            </div>
+            <div class="hidden md:block leading-tight">
+              <p class="text-xs font-semibold text-slate-100">Grupo g1 • UTP</p>
+              <p class="text-[11px] text-slate-400">Supervisor de Obra</p>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- CUERPO DEL DASHBOARD -->
+      <main class="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-[1600px] w-full mx-auto space-y-6">
+        <!-- Banner de error de conexión (requerido para prueba Parte I del lab) -->
+        <div id="bannerError" class="hidden items-center justify-between gap-3 px-4 py-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/50 text-rose-200 text-sm font-medium backdrop-blur-md">
+          <div class="flex items-center gap-2.5">
+            <i data-lucide="wifi-off" class="w-4 h-4 text-rose-400 shrink-0"></i>
+            <span id="bannerErrorText">Sin conexión con la API. Reintentando cada 3 s...</span>
+          </div>
+          <button id="btnBannerDemo" type="button" class="px-3 py-1 rounded-lg bg-rose-500/25 hover:bg-rose-500/40 text-xs font-semibold text-white transition shrink-0">
+            Ver Modo Demo
+          </button>
+        </div>
+
+        <!-- Encabezado de Sección -->
+        <section id="sec-resumen" class="stagger delay-1 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-sky-500/10 border border-sky-500/20 text-sky-300 text-[11px] font-semibold mb-2">
+              <i data-lucide="radar" class="w-3.5 h-3.5"></i>
+              <span id="projectSubtitle">Monitoreo Ambiental en Obra • Campo Principal: polvo_pm10</span>
+            </div>
+            <h2 id="projectHeading" class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+              Resumen Operativo en Tiempo Real
+            </h2>
+          </div>
+
+          <div class="flex items-center gap-2.5">
+            <span id="lastReadingPill" class="px-3 py-1.5 rounded-xl glass text-xs text-slate-300 font-mono flex items-center gap-2">
+              <i data-lucide="clock" class="w-3.5 h-3.5 text-sky-400"></i>
+              <span id="valFecha">Última lectura: --</span>
+            </span>
+            <button id="btnRefreshNow" type="button" class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs flex items-center gap-1.5 shadow-lg shadow-sky-500/25 active:scale-95 transition">
+              <i data-lucide="refresh-cw" id="iconRefresh" class="w-3.5 h-3.5"></i>
+              Actualizar
+            </button>
+          </div>
+        </section>
+
+        <!-- ==================== BENTO ROW 1: 4 TARJETAS KPI ==================== -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <!-- KPI 1: Polvo PM10 -->
+          <article class="stagger delay-1 glass glass-hover rounded-2xl p-5 relative overflow-hidden">
+            <div class="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-sky-500/10 blur-2xl pointer-events-none"></div>
+            <div class="flex items-start justify-between mb-3">
+              <div class="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400">
+                <i data-lucide="wind" class="w-5 h-5"></i>
+              </div>
+              <span id="trendPolvo" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+                <i data-lucide="trending-down" class="w-3 h-3"></i> Óptimo
+              </span>
+            </div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Polvo PM10 (Principal)</p>
+            <div class="mt-1.5 flex items-baseline gap-1.5">
+              <span id="kpiPolvo" class="text-3xl font-extrabold tracking-tight font-mono text-white">0.0</span>
+              <span class="text-xs font-medium text-slate-400">µg/m³</span>
+            </div>
+            <div class="mt-3.5">
+              <div class="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                <div id="barPolvo" class="h-full rounded-full bg-gradient-to-r from-sky-400 to-cyan-300 transition-all duration-700" style="width: 15%"></div>
+              </div>
+              <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400">
+                <span id="valZona">Zona: Frente_A</span>
+                <span class="font-mono">Límite: 150 µg/m³</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- KPI 2: Ruido Ambiental -->
+          <article class="stagger delay-2 glass glass-hover rounded-2xl p-5 relative overflow-hidden">
+            <div class="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-indigo-500/10 blur-2xl pointer-events-none"></div>
+            <div class="flex items-start justify-between mb-3">
+              <div class="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+                <i data-lucide="volume-2" class="w-5 h-5"></i>
+              </div>
+              <span id="trendRuido" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+                Normal
+              </span>
+            </div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Ruido Ambiental (KY-038)</p>
+            <div class="mt-1.5 flex items-baseline gap-1.5">
+              <span id="kpiRuido" class="text-3xl font-extrabold tracking-tight font-mono text-white">0.0</span>
+              <span class="text-xs font-medium text-slate-400">dB</span>
+            </div>
+            <div class="mt-3.5">
+              <div class="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                <div id="barRuido" class="h-full rounded-full bg-gradient-to-r from-indigo-400 to-violet-400 transition-all duration-700" style="width: 45%"></div>
+              </div>
+              <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400">
+                <span>Rango: 30 – 140 dB</span>
+                <span class="font-mono">Alerta: 85 dB</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- KPI 3: Gas VOC -->
+          <article class="stagger delay-3 glass glass-hover rounded-2xl p-5 relative overflow-hidden">
+            <div class="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-amber-500/10 blur-2xl pointer-events-none"></div>
+            <div class="flex items-start justify-between mb-3">
+              <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                <i data-lucide="flame" class="w-5 h-5"></i>
+              </div>
+              <span id="trendGas" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+                Seguro
+              </span>
+            </div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Gas VOC (Calidad Aire)</p>
+            <div class="mt-1.5 flex items-baseline gap-1.5">
+              <span id="kpiGas" class="text-3xl font-extrabold tracking-tight font-mono text-white">0.0</span>
+              <span class="text-xs font-medium text-slate-400">ppm</span>
+            </div>
+            <div class="mt-3.5">
+              <div class="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                <div id="barGas" class="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-400 transition-all duration-700" style="width: 20%"></div>
+              </div>
+              <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400">
+                <span>Rango: 0 – 1000 ppm</span>
+                <span class="font-mono">Alerta: 300 ppm</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- KPI 4: Resumen MySQL (Promedio + Total) -->
+          <article class="stagger delay-4 glass glass-hover rounded-2xl p-5 relative overflow-hidden">
+            <div class="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-emerald-500/10 blur-2xl pointer-events-none"></div>
+            <div class="flex items-start justify-between mb-3">
+              <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+              </div>
+              <span id="kpiTotalBadge" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/25">
+                0 reg.
+              </span>
+            </div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Promedio PM10 (MySQL)</p>
+            <div class="mt-1.5 flex items-baseline gap-1.5">
+              <span id="kpiPromedio" class="text-3xl font-extrabold tracking-tight font-mono text-white">0.0</span>
+              <span class="text-xs font-medium text-slate-400">µg/m³</span>
+            </div>
+            <div class="mt-4 pt-2.5 border-t border-slate-800/80 flex items-center justify-between text-[11px] font-mono text-slate-400">
+              <span>Min: <strong id="kpiMin" class="text-emerald-300">--</strong></span>
+              <span>Max: <strong id="kpiMax" class="text-rose-300">--</strong></span>
+            </div>
+          </article>
+        </section>
+
+        <!-- ==================== BENTO ROW 2: GRÁFICA ÁREA + DONA ==================== -->
+        <section id="sec-graficas" class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+          <!-- Gráfica 1: Área / Líneas con degradado suave -->
+          <div class="stagger delay-5 xl:col-span-8 glass rounded-2xl p-5 sm:p-6 flex flex-col">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+              <div>
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                  <i data-lucide="activity" class="w-4 h-4 text-sky-400"></i>
+                  Evolución de Telemetría en Vivo
+                </h3>
+                <p class="text-xs text-slate-400 mt-0.5">Últimas 20 lecturas cronológicas de sensores en obra</p>
+              </div>
+              <div class="flex items-center gap-1.5 bg-slate-900/80 p-1 rounded-xl border border-slate-800 self-start">
+                <button data-series="all" class="series-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-sky-500/20 text-sky-300 transition">Todas</button>
+                <button data-series="pm10" class="series-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white transition">PM10</button>
+                <button data-series="ruido" class="series-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white transition">Ruido</button>
+                <button data-series="gas" class="series-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white transition">Gas</button>
+              </div>
+            </div>
+            <div class="relative flex-1 min-h-[290px] w-full">
+              <canvas id="chartLinea"></canvas>
+            </div>
+          </div>
+
+          <!-- Gráfica 2: Dona (Doughnut) con porcentaje central -->
+          <div class="stagger delay-6 xl:col-span-4 glass rounded-2xl p-5 sm:p-6 flex flex-col">
+            <div class="mb-4">
+              <h3 class="text-base font-bold text-white flex items-center gap-2">
+                <i data-lucide="pie-chart" class="w-4 h-4 text-emerald-400"></i>
+                Cumplimiento Ambiental
+              </h3>
+              <p class="text-xs text-slate-400 mt-0.5">Distribución de lecturas según umbrales seguros</p>
+            </div>
+
+            <div class="relative flex-1 min-h-[225px] flex items-center justify-center">
+              <canvas id="chartDona"></canvas>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 mt-4 pt-4 border-t border-slate-800/80 text-center">
+              <div class="rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-2">
+                <p class="text-[10px] uppercase tracking-wider text-emerald-300 font-semibold">Óptimo</p>
+                <p id="donaOptimo" class="text-sm font-mono font-bold text-white mt-0.5">0</p>
+              </div>
+              <div class="rounded-xl bg-amber-500/10 border border-amber-500/20 p-2">
+                <p class="text-[10px] uppercase tracking-wider text-amber-300 font-semibold">Alerta</p>
+                <p id="donaAlerta" class="text-sm font-mono font-bold text-white mt-0.5">0</p>
+              </div>
+              <div class="rounded-xl bg-rose-500/10 border border-rose-500/20 p-2">
+                <p class="text-[10px] uppercase tracking-wider text-rose-300 font-semibold">Crítico</p>
+                <p id="donaCritico" class="text-sm font-mono font-bold text-white mt-0.5">0</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== BENTO ROW 3: BARRAS REDONDEADAS + AUDITORÍA ==================== -->
+        <section class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+          <!-- Gráfica 3: Barras redondeadas por hora (/horas) -->
+          <div class="stagger delay-6 xl:col-span-7 glass rounded-2xl p-5 sm:p-6 flex flex-col">
+            <div class="flex items-center justify-between gap-3 mb-5">
+              <div>
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                  <i data-lucide="bar-chart-2" class="w-4 h-4 text-indigo-400"></i>
+                  Promedio Horario de Polvo PM10
+                </h3>
+                <p class="text-xs text-slate-400 mt-0.5">Agrupación por hora UTC y volumen de muestras (<span class="font-mono">/horas</span>)</p>
+              </div>
+              <span class="px-2.5 py-1 rounded-lg bg-indigo-500/15 border border-indigo-500/25 text-indigo-300 text-[11px] font-mono font-semibold">
+                µg/m³ / h
+              </span>
+            </div>
+            <div class="relative flex-1 min-h-[260px] w-full">
+              <canvas id="chartBarras"></canvas>
+            </div>
+          </div>
+
+          <!-- Panel de Auditoría MQTT (/eventos) -->
+          <div id="sec-auditoria" class="stagger delay-7 xl:col-span-5 glass rounded-2xl p-5 sm:p-6 flex flex-col">
+            <div class="flex items-center justify-between gap-2 mb-4">
+              <div>
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                  <i data-lucide="shield-alert" class="w-4 h-4 text-amber-400"></i>
+                  Auditoría MQTT &amp; Eventos
+                </h3>
+                <p class="text-xs text-slate-400 mt-0.5">Registro de <span class="font-mono">ESTADO</span> y <span class="font-mono">DATO_RECHAZADO</span></p>
+              </div>
+              <span id="badgeEventosCount" class="px-2.5 py-1 rounded-full text-[11px] font-mono bg-slate-800 text-slate-300 border border-slate-700">0 eventos</span>
+            </div>
+
+            <div class="flex-1 overflow-y-auto max-h-[275px] pr-1 space-y-2.5" id="listaEventos"></div>
+          </div>
+        </section>
+
+        <!-- ==================== BENTO ROW 4: TABLA DE REGISTROS RECIENTES ==================== -->
+        <section id="sec-registros" class="stagger delay-8 glass rounded-2xl p-5 sm:p-6">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
+            <div>
+              <h3 class="text-base font-bold text-white flex items-center gap-2">
+                <i data-lucide="table-2" class="w-4 h-4 text-sky-400"></i>
+                Registros Recientes de Telemetría
+              </h3>
+              <p class="text-xs text-slate-400 mt-0.5">Renderizado seguro (<span class="font-mono">textContent</span>) con filtrado en tiempo real</p>
+            </div>
+
+            <!-- Filtros por estado -->
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button data-filter="todos" class="filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/30 transition">Todos</button>
+              <button data-filter="optimo" class="filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-900/70 text-slate-400 hover:text-white border border-slate-800 transition">Óptimo</button>
+              <button data-filter="alerta" class="filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-900/70 text-slate-400 hover:text-white border border-slate-800 transition">Alerta</button>
+              <button data-filter="panico" class="filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-900/70 text-slate-400 hover:text-white border border-slate-800 transition">Emergencia</button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto rounded-xl border border-slate-800/80">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-900/90 text-[11px] font-semibold uppercase tracking-wider text-slate-400 border-b border-slate-800">
+                  <th class="py-3 px-4">ID</th>
+                  <th class="py-3 px-4">Fecha (UTC)</th>
+                  <th class="py-3 px-4">Zona</th>
+                  <th class="py-3 px-4">Polvo PM10</th>
+                  <th class="py-3 px-4">Gas VOC</th>
+                  <th class="py-3 px-4">Ruido</th>
+                  <th class="py-3 px-4">Pánico</th>
+                  <th class="py-3 px-4">Estado</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyRegistros" class="divide-y divide-slate-800/70 text-sm"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
   </div>
 
+  <!-- ==================== LÓGICA JAVASCRIPT ==================== -->
   <script>
-    function crearCelda(valor) {
-      const td = document.createElement("td");
-      td.textContent = valor === null || valor === undefined ? "--" : String(valor);
-      return td;
+    // =========================================================================
+    // 1. ESTADO GLOBAL Y DATOS REALISTAS DE EJEMPLO (MODO DEMO / FALLBACK)
+    // =========================================================================
+    const ES_ARCHIVO_LOCAL = window.location.protocol === "file:";
+    let modoDemo = ES_ARCHIVO_LOCAL;
+    let filtroEstado = "todos";
+    let textoBusqueda = "";
+    let serieActiva = "all";
+    let ultimaListaRegistros = [];
+    let ultimaListaHoras = [];
+    let ultimaListaEventos = [];
+    let ultimoResumen = { total: 0, minimo: 0, maximo: 0, promedio: 0 };
+
+    // Valores previos para animar contadores sin saltos bruscos
+    const kpiPrev = { polvo: 0, ruido: 0, gas: 0, promedio: 0 };
+
+    function crearDatosDemo() {
+      const ahora = Date.now();
+      const zonas = ["Frente_A", "Frente_B", "Excavacion_Norte", "Bodega_Sur"];
+      const registros = [];
+      const pmBase = [42.5, 58.2, 64.8, 88.4, 112.0, 165.4, 148.9, 95.3, 74.1, 61.5, 198.2, 265.0, 134.6, 82.0, 68.4, 54.2, 71.8, 92.5, 118.4, 63.7];
+      const ruidoBase = [56.2, 62.4, 68.0, 74.5, 81.2, 88.6, 84.1, 72.0, 65.4, 61.0, 91.5, 98.4, 79.2, 69.5, 63.8, 58.9, 64.2, 71.6, 76.4, 64.8];
+      const gasBase = [18.4, 24.0, 29.5, 42.1, 58.0, 95.4, 82.0, 48.2, 34.0, 26.5, 140.2, 325.0, 98.5, 51.0, 38.4, 25.2, 31.8, 44.6, 62.0, 28.4];
+
+      for (let i = 0; i < pmBase.length; i++) {
+        const fechaIso = new Date(ahora - (pmBase.length - 1 - i) * 45000).toISOString().slice(0, 19) + "Z";
+        registros.unshift({
+          id: 101 + i,
+          fecha: fechaIso,
+          polvo_pm10: pmBase[i],
+          gas_voc: gasBase[i],
+          ruido_db: ruidoBase[i],
+          panico: i === 11 ? 1 : 0,
+          zona: zonas[i % zonas.length],
+        });
+      }
+
+      const pms = registros.map((r) => r.polvo_pm10);
+      const resumen = {
+        total: registros.length,
+        minimo: Math.min(...pms),
+        maximo: Math.max(...pms),
+        promedio: Number((pms.reduce((a, b) => a + b, 0) / pms.length).toFixed(1)),
+      };
+
+      const horas = [
+        { hora: "2026-12-04T08", promedio: 52.4, n: 14 },
+        { hora: "2026-12-04T09", promedio: 78.6, n: 22 },
+        { hora: "2026-12-04T10", promedio: 124.8, n: 28 },
+        { hora: "2026-12-04T11", promedio: 162.3, n: 31 },
+        { hora: "2026-12-04T12", promedio: 94.5, n: 19 },
+        { hora: "2026-12-04T13", promedio: 108.9, n: 25 },
+        { hora: "2026-12-04T14", promedio: 71.2, n: 20 },
+      ];
+
+      const eventos = [
+        { id: 18, fecha: new Date(ahora - 15000).toISOString().slice(0, 19) + "Z", tipo: "ESTADO", detalle: "online (ESP32-S3 Frente_A)" },
+        { id: 17, fecha: new Date(ahora - 120000).toISOString().slice(0, 19) + "Z", tipo: "DATO_RECHAZADO", detalle: "el campo polvo_pm10 supera el maximo (1000)" },
+        { id: 16, fecha: new Date(ahora - 310000).toISOString().slice(0, 19) + "Z", tipo: "DATO_RECHAZADO", detalle: "JSON invalido: Expecting value" },
+        { id: 15, fecha: new Date(ahora - 620000).toISOString().slice(0, 19) + "Z", tipo: "ESTADO", detalle: "offline (Last Will & Testament)" },
+        { id: 14, fecha: new Date(ahora - 940000).toISOString().slice(0, 19) + "Z", tipo: "ESTADO", detalle: "online (Reconectado al broker MQTT)" },
+      ];
+
+      return { registros, resumen, horas, eventos };
     }
 
-    function mostrarSinConexion(detalle) {
-      const alerta = document.getElementById("alertaConexion");
-      alerta.textContent = "Sin conexión con la API (" + detalle + "). Reintentando cada 3 s...";
-      alerta.style.display = "block";
-      const badge = document.getElementById("badgeSalud");
-      badge.textContent = "API DESCONECTADA";
-      badge.className = "badge err";
+    // =========================================================================
+    // 2. ANIMACIÓN DE CONTADORES KPI
+    // =========================================================================
+    function animateCounter(el, fromVal, toVal, decimals = 1, duration = 650) {
+      const start = performance.now();
+      const diff = toVal - fromVal;
+
+      function step(now) {
+        const progress = Math.min(1, (now - start) / duration);
+        // Easing cubic out
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const current = fromVal + diff * eased;
+        el.textContent = current.toFixed(decimals);
+        if (progress < 1) {
+          requestAnimationFrame(step);
+        } else {
+          el.textContent = Number(toVal).toFixed(decimals);
+        }
+      }
+      requestAnimationFrame(step);
     }
 
-    function limpiarSinConexion() {
-      const alerta = document.getElementById("alertaConexion");
-      alerta.style.display = "none";
-      alerta.textContent = "";
+    // =========================================================================
+    // 3. CLASIFICACIÓN DE ESTADO POR LECTURA
+    // =========================================================================
+    function evaluarEstado(reg) {
+      if (Number(reg.panico) === 1 || Number(reg.polvo_pm10) >= 250 || Number(reg.ruido_db) >= 100 || Number(reg.gas_voc) >= 500) {
+        return {
+          key: "panico",
+          label: Number(reg.panico) === 1 ? "Emergencia" : "Crítico",
+          cls: "bg-rose-500/15 text-rose-300 border-rose-500/35",
+          dot: "bg-rose-400",
+        };
+      }
+      if (Number(reg.polvo_pm10) >= 150 || Number(reg.ruido_db) >= 85 || Number(reg.gas_voc) >= 300) {
+        return {
+          key: "alerta",
+          label: "Alerta",
+          cls: "bg-amber-500/15 text-amber-300 border-amber-500/35",
+          dot: "bg-amber-400",
+        };
+      }
+      return {
+        key: "optimo",
+        label: "Óptimo",
+        cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/35",
+        dot: "bg-emerald-400",
+      };
     }
 
-    async function cargarProyecto() {
-      try {
-        const res = await fetch("/proyecto");
-        if (!res.ok) return;
-        const p = await res.json();
-        document.getElementById("tituloProyecto").textContent = p.nombre || "EcoObra IoT";
-        document.getElementById("descProyecto").textContent = p.descripcion || "";
-      } catch (_) {}
+    // =========================================================================
+    // 4. INICIALIZACIÓN DE LAS 3 GRÁFICAS CON CHART.JS
+    // =========================================================================
+    Chart.defaults.color = "#94a3b8";
+    Chart.defaults.font.family = "'Inter', system-ui, sans-serif";
+
+    const tooltipEstilizado = {
+      backgroundColor: "rgba(15, 23, 42, 0.94)",
+      titleColor: "#f8fafc",
+      bodyColor: "#cbd5e1",
+      borderColor: "rgba(56, 189, 248, 0.35)",
+      borderWidth: 1,
+      padding: 12,
+      cornerRadius: 12,
+      displayColors: true,
+      boxPadding: 5,
+    };
+
+    // Plugin personalizado para porcentaje central de la Dona
+    const centerTextPlugin = {
+      id: "centerTextPlugin",
+      afterDraw(chart) {
+        const { ctx, chartArea } = chart;
+        if (!chartArea) return;
+        const pct = chart.config.options.plugins.centerText?.value ?? "0%";
+        const sub = chart.config.options.plugins.centerText?.label ?? "Óptimo";
+        const cx = (chartArea.left + chartArea.right) / 2;
+        const cy = (chartArea.top + chartArea.bottom) / 2;
+
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "800 28px 'JetBrains Mono', monospace";
+        ctx.fillText(pct, cx, cy - 8);
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "600 11px 'Inter', sans-serif";
+        ctx.fillText(sub.toUpperCase(), cx, cy + 18);
+        ctx.restore();
+      },
+    };
+
+    // --- Gráfica 1: Área / Líneas con degradado ---
+    const ctxLinea = document.getElementById("chartLinea").getContext("2d");
+    const gradSky = ctxLinea.createLinearGradient(0, 0, 0, 290);
+    gradSky.addColorStop(0, "rgba(56, 189, 248, 0.38)");
+    gradSky.addColorStop(1, "rgba(56, 189, 248, 0.0)");
+
+    const gradIndigo = ctxLinea.createLinearGradient(0, 0, 0, 290);
+    gradIndigo.addColorStop(0, "rgba(129, 140, 248, 0.30)");
+    gradIndigo.addColorStop(1, "rgba(129, 140, 248, 0.0)");
+
+    const gradAmber = ctxLinea.createLinearGradient(0, 0, 0, 290);
+    gradAmber.addColorStop(0, "rgba(251, 191, 36, 0.25)");
+    gradAmber.addColorStop(1, "rgba(251, 191, 36, 0.0)");
+
+    const chartLinea = new Chart(ctxLinea, {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: "Polvo PM10 (µg/m³)",
+            data: [],
+            borderColor: "#38bdf8",
+            backgroundColor: gradSky,
+            borderWidth: 2.5,
+            fill: true,
+            tension: 0.38,
+            pointRadius: 2.5,
+            pointHoverRadius: 6,
+            pointBackgroundColor: "#38bdf8",
+          },
+          {
+            label: "Ruido (dB)",
+            data: [],
+            borderColor: "#818cf8",
+            backgroundColor: gradIndigo,
+            borderWidth: 2,
+            fill: true,
+            tension: 0.38,
+            pointRadius: 2,
+            pointHoverRadius: 5,
+            pointBackgroundColor: "#818cf8",
+          },
+          {
+            label: "Gas VOC (ppm)",
+            data: [],
+            borderColor: "#fbbf24",
+            backgroundColor: gradAmber,
+            borderWidth: 2,
+            fill: true,
+            tension: 0.38,
+            pointRadius: 2,
+            pointHoverRadius: 5,
+            pointBackgroundColor: "#fbbf24",
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: {
+            position: "top",
+            align: "end",
+            labels: { usePointStyle: true, pointStyle: "circle", boxWidth: 7, padding: 16, color: "#cbd5e1" },
+          },
+          tooltip: tooltipEstilizado,
+        },
+        scales: {
+          x: {
+            grid: { color: "rgba(148, 163, 184, 0.06)", drawTicks: false },
+            ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 8, font: { family: "'JetBrains Mono', monospace", size: 10 } },
+          },
+          y: {
+            beginAtZero: true,
+            grid: { color: "rgba(148, 163, 184, 0.08)", drawTicks: false },
+            border: { display: false },
+          },
+        },
+      },
+    });
+
+    // --- Gráfica 2: Dona (Doughnut) con porcentaje central ---
+    const ctxDona = document.getElementById("chartDona").getContext("2d");
+    const chartDona = new Chart(ctxDona, {
+      type: "doughnut",
+      data: {
+        labels: ["Óptimo", "Alerta", "Crítico / Pánico"],
+        datasets: [
+          {
+            data: [1, 0, 0],
+            backgroundColor: ["#22c55e", "#f59e0b", "#ef4444"],
+            hoverBackgroundColor: ["#4ade80", "#fbbf24", "#f87171"],
+            borderColor: "rgba(15, 23, 42, 0.9)",
+            borderWidth: 4,
+            hoverOffset: 8,
+            borderRadius: 6,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: "74%",
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            ...tooltipEstilizado,
+            callbacks: {
+              label(ctx) {
+                const total = ctx.dataset.data.reduce((a, b) => a + b, 0) || 1;
+                const pct = ((ctx.raw / total) * 100).toFixed(1);
+                return ` ${ctx.label}: ${ctx.raw} lecturas (${pct}%)`;
+              },
+            },
+          },
+          centerText: { value: "100%", label: "Cumplimiento" },
+        },
+      },
+      plugins: [centerTextPlugin],
+    });
+
+    // --- Gráfica 3: Barras redondeadas por hora ---
+    const ctxBarras = document.getElementById("chartBarras").getContext("2d");
+    const gradBar = ctxBarras.createLinearGradient(0, 0, 0, 260);
+    gradBar.addColorStop(0, "rgba(129, 140, 248, 0.95)");
+    gradBar.addColorStop(1, "rgba(56, 189, 248, 0.35)");
+
+    const chartBarras = new Chart(ctxBarras, {
+      type: "bar",
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: "Promedio PM10 (µg/m³)",
+            data: [],
+            backgroundColor: gradBar,
+            hoverBackgroundColor: "#38bdf8",
+            borderRadius: 10,
+            borderSkipped: false,
+            maxBarThickness: 38,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            ...tooltipEstilizado,
+            callbacks: {
+              afterLabel(ctx) {
+                const item = ultimaListaHoras[ctx.dataIndex];
+                return item ? ` Muestras analizadas: ${item.n}` : "";
+              },
+            },
+          },
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { font: { family: "'JetBrains Mono', monospace", size: 11 } },
+          },
+          y: {
+            beginAtZero: true,
+            grid: { color: "rgba(148, 163, 184, 0.08)", drawTicks: false },
+            border: { display: false },
+          },
+        },
+      },
+    });
+
+    // =========================================================================
+    // 5. RENDERIZADO SEGURO (SOLO textContent, ZERO innerHTML CON DATOS)
+    // =========================================================================
+    function renderKPIs(registros, resumen) {
+      const prom = Number(resumen?.promedio ?? 0);
+      animateCounter(document.getElementById("kpiPromedio"), kpiPrev.promedio, prom, 1);
+      kpiPrev.promedio = prom;
+
+      document.getElementById("kpiMin").textContent = resumen?.minimo ?? "--";
+      document.getElementById("kpiMax").textContent = resumen?.maximo ?? "--";
+      document.getElementById("kpiTotalBadge").textContent = (resumen?.total ?? 0) + " reg.";
+
+      if (!registros || registros.length === 0) return;
+
+      const u = registros[0];
+      const polvo = Number(u.polvo_pm10 ?? 0);
+      const ruido = Number(u.ruido_db ?? 0);
+      const gas = Number(u.gas_voc ?? 0);
+      const panico = Number(u.panico ?? 0);
+
+      animateCounter(document.getElementById("kpiPolvo"), kpiPrev.polvo, polvo, 1);
+      animateCounter(document.getElementById("kpiRuido"), kpiPrev.ruido, ruido, 1);
+      animateCounter(document.getElementById("kpiGas"), kpiPrev.gas, gas, 1);
+      kpiPrev.polvo = polvo;
+      kpiPrev.ruido = ruido;
+      kpiPrev.gas = gas;
+
+      document.getElementById("valZona").textContent = "Zona: " + (u.zona ?? "--");
+      document.getElementById("valFecha").textContent = "Última: " + (u.fecha ?? "--");
+      document.getElementById("sidebarLastSync").textContent = "Sync: " + new Date().toLocaleTimeString();
+
+      // Barras de progreso KPI
+      document.getElementById("barPolvo").style.width = Math.min(100, (polvo / 400) * 100) + "%";
+      document.getElementById("barRuido").style.width = Math.min(100, ((ruido - 30) / 110) * 100) + "%";
+      document.getElementById("barGas").style.width = Math.min(100, (gas / 600) * 100) + "%";
+
+      // Badges de umbral por KPI
+      setKpiPill("trendPolvo", polvo >= 250 ? "Crítico" : polvo >= 150 ? "Elevado" : "Óptimo", polvo >= 250 ? "err" : polvo >= 150 ? "warn" : "ok");
+      setKpiPill("trendRuido", ruido >= 100 ? "Crítico" : ruido >= 85 ? "Alto" : "Normal", ruido >= 100 ? "err" : ruido >= 85 ? "warn" : "ok");
+      setKpiPill("trendGas", gas >= 500 ? "Crítico" : gas >= 300 ? "Precaución" : "Seguro", gas >= 500 ? "err" : gas >= 300 ? "warn" : "ok");
+
+      // Modo Pánico global
+      const badgePanico = document.getElementById("badgePanico");
+      const textPanico = document.getElementById("textPanico");
+      if (panico === 1) {
+        document.body.classList.add("modo-panico");
+        badgePanico.className = "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-rose-500/20 text-rose-200 border border-rose-500/60 panic-active transition-all";
+        textPanico.textContent = "PÁNICO: 1 (EMERGENCIA)";
+      } else {
+        document.body.classList.remove("modo-panico");
+        badgePanico.className = "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-800/80 text-slate-300 border border-slate-700/80 transition-all";
+        textPanico.textContent = "PÁNICO: 0 (NORMAL)";
+      }
     }
 
-    async function refrescarPanel() {
-      try {
-        const [rSalud, rUltimo, rLista, rResumen, rHoras, rEventos] = await Promise.all([
-          fetch("/salud"),
-          fetch("/registros/ultimo"),
-          fetch("/registros?n=10"),
-          fetch("/resumen"),
-          fetch("/horas"),
-          fetch("/eventos")
-        ]);
+    function setKpiPill(id, texto, nivel) {
+      const el = document.getElementById(id);
+      const map = {
+        ok: "inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25",
+        warn: "inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30",
+        err: "inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/35",
+      };
+      el.className = map[nivel];
+      el.textContent = texto;
+    }
 
-        if (!rSalud.ok) {
-          throw new Error("HTTP " + rSalud.status + " en /salud");
+    function renderGraficas(registros, horas) {
+      // 1. Gráfica de línea (orden cronológico ascendente, máx 20 puntos)
+      const cron = registros.slice(0, 20).reverse();
+      chartLinea.data.labels = cron.map((r) => (r.fecha ? r.fecha.slice(11, 19) : "#" + r.id));
+      chartLinea.data.datasets[0].data = cron.map((r) => Number(r.polvo_pm10 ?? 0));
+      chartLinea.data.datasets[1].data = cron.map((r) => Number(r.ruido_db ?? 0));
+      chartLinea.data.datasets[2].data = cron.map((r) => Number(r.gas_voc ?? 0));
+
+      chartLinea.data.datasets[0].hidden = serieActiva !== "all" && serieActiva !== "pm10";
+      chartLinea.data.datasets[1].hidden = serieActiva !== "all" && serieActiva !== "ruido";
+      chartLinea.data.datasets[2].hidden = serieActiva !== "all" && serieActiva !== "gas";
+      chartLinea.update();
+
+      // 2. Gráfica de dona (distribución por estado)
+      let opt = 0, alt = 0, crit = 0;
+      registros.forEach((r) => {
+        const est = evaluarEstado(r).key;
+        if (est === "optimo") opt++;
+        else if (est === "alerta") alt++;
+        else crit++;
+      });
+      const total = opt + alt + crit;
+      const pctOptimo = total > 0 ? Math.round((opt / total) * 100) : 100;
+
+      document.getElementById("donaOptimo").textContent = String(opt);
+      document.getElementById("donaAlerta").textContent = String(alt);
+      document.getElementById("donaCritico").textContent = String(crit);
+
+      chartDona.data.datasets[0].data = total > 0 ? [opt, alt, crit] : [1, 0, 0];
+      chartDona.options.plugins.centerText.value = pctOptimo + "%";
+      chartDona.options.plugins.centerText.label = "Cumplimiento";
+      chartDona.update();
+
+      // 3. Gráfica de barras por hora
+      const ultHoras = horas.slice(-10);
+      ultimaListaHoras = ultHoras;
+      chartBarras.data.labels = ultHoras.map((h) => (h.hora ? h.hora.slice(11, 13) + ":00" : "--"));
+      chartBarras.data.datasets[0].data = ultHoras.map((h) => Number(h.promedio ?? 0));
+      chartBarras.update();
+    }
+
+    function renderTablaRegistros() {
+      const tbody = document.getElementById("tbodyRegistros");
+      tbody.textContent = "";
+
+      const q = textoBusqueda.trim().toLowerCase();
+      const filtrados = ultimaListaRegistros.filter((r) => {
+        const est = evaluarEstado(r);
+        if (filtroEstado !== "todos" && est.key !== filtroEstado) return false;
+        if (!q) return true;
+        const cadena = `${r.id} ${r.fecha} ${r.zona} ${r.polvo_pm10} ${r.gas_voc} ${r.ruido_db} ${est.label}`.toLowerCase();
+        return cadena.includes(q);
+      });
+
+      if (filtrados.length === 0) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 8;
+        td.className = "py-10 text-center text-slate-500 text-sm";
+        td.textContent = "No hay registros que coincidan con el filtro actual.";
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+        return;
+      }
+
+      filtrados.slice(0, 15).forEach((r) => {
+        const est = evaluarEstado(r);
+        const tr = document.createElement("tr");
+        tr.className = "hover:bg-slate-800/40 transition-colors";
+
+        const celda = (txt, cls = "py-3 px-4 text-slate-200") => {
+          const td = document.createElement("td");
+          td.className = cls;
+          td.textContent = txt === null || txt === undefined ? "--" : String(txt);
+          return td;
+        };
+
+        tr.appendChild(celda("#" + r.id, "py-3 px-4 font-mono text-xs text-slate-400"));
+        tr.appendChild(celda(r.fecha, "py-3 px-4 font-mono text-xs text-slate-300 whitespace-nowrap"));
+        tr.appendChild(celda(r.zona, "py-3 px-4 font-medium text-slate-100"));
+        tr.appendChild(celda(Number(r.polvo_pm10).toFixed(1) + " µg/m³", "py-3 px-4 font-mono text-sky-300 font-semibold"));
+        tr.appendChild(celda(Number(r.gas_voc).toFixed(1) + " ppm", "py-3 px-4 font-mono text-amber-300"));
+        tr.appendChild(celda(Number(r.ruido_db).toFixed(1) + " dB", "py-3 px-4 font-mono text-indigo-300"));
+        tr.appendChild(celda(Number(r.panico) === 1 ? "ACTIVO (1)" : "Normal (0)", Number(r.panico) === 1 ? "py-3 px-4 font-mono text-xs font-bold text-rose-400" : "py-3 px-4 font-mono text-xs text-slate-400"));
+
+        // Badge de estado
+        const tdEstado = document.createElement("td");
+        tdEstado.className = "py-3 px-4";
+        const span = document.createElement("span");
+        span.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${est.cls}`;
+        const dot = document.createElement("span");
+        dot.className = `w-1.5 h-1.5 rounded-full ${est.dot}`;
+        const label = document.createElement("span");
+        label.textContent = est.label;
+        span.appendChild(dot);
+        span.appendChild(label);
+        tdEstado.appendChild(span);
+        tr.appendChild(tdEstado);
+
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderEventos(eventos) {
+      const cont = document.getElementById("listaEventos");
+      const notifList = document.getElementById("notifList");
+      cont.textContent = "";
+      notifList.textContent = "";
+
+      document.getElementById("badgeEventosCount").textContent = eventos.length + " eventos";
+      document.getElementById("notifCount").textContent = String(Math.min(9, eventos.length));
+
+      if (eventos.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "text-xs text-slate-500 text-center py-8";
+        empty.textContent = "Sin eventos registrados en auditoría.";
+        cont.appendChild(empty);
+        notifList.appendChild(empty.cloneNode(true));
+        return;
+      }
+
+      eventos.forEach((ev) => {
+        const esRechazo = String(ev.tipo).toUpperCase().includes("RECHAZ");
+
+        // Tarjeta en panel Auditoría
+        const card = document.createElement("div");
+        card.className = "p-3 rounded-xl bg-slate-900/70 border border-slate-800/80 hover:border-slate-700 transition flex items-start justify-between gap-3";
+
+        const left = document.createElement("div");
+        left.className = "min-w-0";
+
+        const badge = document.createElement("span");
+        badge.className = esRechazo
+          ? "inline-block px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-rose-500/15 text-rose-300 border border-rose-500/30 mb-1"
+          : "inline-block px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30 mb-1";
+        badge.textContent = ev.tipo;
+
+        const det = document.createElement("p");
+        det.className = "text-xs text-slate-200 break-words";
+        det.textContent = ev.detalle;
+
+        const fecha = document.createElement("p");
+        fecha.className = "text-[10px] font-mono text-slate-500 mt-1";
+        fecha.textContent = `#${ev.id} • ${ev.fecha}`;
+
+        left.appendChild(badge);
+        left.appendChild(det);
+        left.appendChild(fecha);
+        card.appendChild(left);
+        cont.appendChild(card);
+
+        // Ítem en dropdown Notificaciones (primeros 5)
+        if (notifList.children.length < 5) {
+          const nItem = document.createElement("div");
+          nItem.className = "px-4 py-3 hover:bg-slate-800/40 transition";
+          const nTop = document.createElement("div");
+          nTop.className = "flex items-center justify-between gap-2 mb-0.5";
+          const nTipo = document.createElement("span");
+          nTipo.className = esRechazo ? "text-[11px] font-bold text-rose-300" : "text-[11px] font-bold text-sky-300";
+          nTipo.textContent = ev.tipo;
+          const nFecha = document.createElement("span");
+          nFecha.className = "text-[10px] font-mono text-slate-500";
+          nFecha.textContent = ev.fecha ? ev.fecha.slice(11, 19) : "";
+          nTop.appendChild(nTipo);
+          nTop.appendChild(nFecha);
+
+          const nDet = document.createElement("p");
+          nDet.className = "text-xs text-slate-300 truncate";
+          nDet.textContent = ev.detalle;
+
+          nItem.appendChild(nTop);
+          nItem.appendChild(nDet);
+          notifList.appendChild(nItem);
         }
-        for (const [ruta, respuesta] of [
-          ["/registros/ultimo", rUltimo],
-          ["/registros?n=10", rLista],
-          ["/resumen", rResumen],
-          ["/horas", rHoras],
-          ["/eventos", rEventos]
-        ]) {
-          if (!respuesta.ok && !(ruta === "/registros/ultimo" && respuesta.status === 404)) {
-            throw new Error("HTTP " + respuesta.status + " en " + ruta);
-          }
-        }
+      });
+    }
 
-        limpiarSinConexion();
-        const salud = await rSalud.json();
-        const bSalud = document.getElementById("badgeSalud");
-        bSalud.textContent = "API OK • BD " + String(salud.bd || "").toUpperCase();
-        bSalud.className = "badge ok";
+    // =========================================================================
+    // 6. SINCRONIZACIÓN CON API FLASK O MODO DEMO
+    // =========================================================================
+    function actualizarBadgeConexion(estado, texto) {
+      const badge = document.getElementById("badgeApi");
+      const label = document.getElementById("badgeApiText");
+      const ping = document.getElementById("apiDotPing");
+      const core = document.getElementById("apiDotCore");
+      const sideBadge = document.getElementById("sidebarNodeBadge");
 
-        if (rUltimo.ok) {
-          const u = await rUltimo.json();
-          document.getElementById("valPolvo").textContent = u.polvo_pm10;
-          document.getElementById("valGas").textContent = u.gas_voc;
-          document.getElementById("valRuido").textContent = u.ruido_db;
-          document.getElementById("metaZona").textContent = "Zona: " + u.zona;
-          document.getElementById("valFecha").textContent = u.fecha;
-
-          const bPan = document.getElementById("badgePanico");
-          if (Number(u.panico) === 1) {
-            bPan.textContent = "PÁNICO: 1 (EMERGENCIA)";
-            bPan.className = "badge err";
-          } else {
-            bPan.textContent = "PÁNICO: 0 (NORMAL)";
-            bPan.className = "badge ok";
-          }
-        } else if (rUltimo.status === 404) {
-          document.getElementById("valFecha").textContent = "Sin registros aún";
-        }
-
-        if (rResumen.ok) {
-          const res = await rResumen.json();
-          document.getElementById("resProm").textContent = res.promedio !== null ? res.promedio : "--";
-          const minTxt = res.minimo !== null ? res.minimo : "--";
-          const maxTxt = res.maximo !== null ? res.maximo : "--";
-          document.getElementById("resDetalle").textContent =
-            "Min: " + minTxt + " | Max: " + maxTxt + " | Total: " + res.total;
-        }
-
-        if (rLista.ok) {
-          const lista = await rLista.json();
-          const tbody = document.getElementById("tbodyRegistros");
-          const filas = lista.map((item) => {
-            const tr = document.createElement("tr");
-            tr.append(
-              crearCelda(item.id),
-              crearCelda(item.fecha),
-              crearCelda(item.polvo_pm10),
-              crearCelda(item.gas_voc),
-              crearCelda(item.ruido_db),
-              crearCelda(item.panico),
-              crearCelda(item.zona)
-            );
-            return tr;
-          });
-          tbody.replaceChildren(...filas);
-        }
-
-        if (rHoras.ok) {
-          const horas = await rHoras.json();
-          const tbodyH = document.getElementById("tbodyHoras");
-          const filasH = horas.map((h) => {
-            const tr = document.createElement("tr");
-            tr.append(
-              crearCelda(h.hora + ":00Z"),
-              crearCelda(h.n),
-              crearCelda(h.promedio)
-            );
-            return tr;
-          });
-          tbodyH.replaceChildren(...filasH);
-        }
-
-        if (rEventos.ok) {
-          const eventos = await rEventos.json();
-          const tbodyE = document.getElementById("tbodyEventos");
-          const filasE = eventos.map((ev) => {
-            const tr = document.createElement("tr");
-            tr.append(
-              crearCelda(ev.id),
-              crearCelda(ev.fecha),
-              crearCelda(ev.tipo),
-              crearCelda(ev.detalle)
-            );
-            return tr;
-          });
-          tbodyE.replaceChildren(...filasE);
-        }
-
-        document.getElementById("valRefresco").textContent =
-          "Último refresco: " + new Date().toLocaleTimeString();
-      } catch (err) {
-        mostrarSinConexion(err.message || "servidor inaccesible");
+      label.textContent = texto;
+      if (estado === "ok") {
+        badge.className = "hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-300 border border-emerald-500/30";
+        ping.className = "pulse-ring absolute inline-flex h-full w-full rounded-full bg-emerald-400";
+        core.className = "relative inline-flex rounded-full h-2 w-2 bg-emerald-400";
+        sideBadge.className = "text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
+        sideBadge.textContent = "ONLINE";
+      } else if (estado === "demo") {
+        badge.className = "hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-violet-500/15 text-violet-300 border border-violet-500/30";
+        ping.className = "pulse-ring absolute inline-flex h-full w-full rounded-full bg-violet-400";
+        core.className = "relative inline-flex rounded-full h-2 w-2 bg-violet-400";
+        sideBadge.className = "text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/30";
+        sideBadge.textContent = "DEMO";
+      } else {
+        badge.className = "hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/40";
+        ping.className = "hidden";
+        core.className = "relative inline-flex rounded-full h-2 w-2 bg-rose-400";
+        sideBadge.className = "text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30";
+        sideBadge.textContent = "OFFLINE";
       }
     }
 
     async function cargarProyecto() {
-  try {
-    const res = await fetch("/proyecto");
-    if (!res.ok) return;
-    const p = await res.json();
-    document.getElementById("tituloProyecto").textContent = p.nombre || "EcoObra IoT";
-    const campos = Array.isArray(p.campos) ? p.campos.join(", ") : "";
-    document.getElementById("descProyecto").textContent =
-      "Campo principal: " + (p.principal || "polvo_pm10") + (campos ? " | Campos: " + campos : "");
-  } catch (_) {}
-}
-    refrescarPanel();
-    setInterval(refrescarPanel, 3000);
+      if (modoDemo) return;
+      try {
+        const res = await fetch("/proyecto");
+        if (!res.ok) return;
+        const p = await res.json();
+        document.getElementById("sidebarTitle").textContent = p.nombre || "EcoObra IoT";
+        document.getElementById("projectSubtitle").textContent =
+          `Campo principal: ${p.principal} • Sensores: ${(p.campos || []).join(", ")}`;
+      } catch (_e) {}
+    }
+
+    async function actualizar() {
+      const banner = document.getElementById("bannerError");
+      const bannerText = document.getElementById("bannerErrorText");
+      const btnModeText = document.getElementById("txtToggleMode");
+
+      if (modoDemo) {
+        banner.classList.add("hidden");
+        banner.classList.remove("flex");
+        actualizarBadgeConexion("demo", "MODO DEMO INTERACTIVO");
+        btnModeText.textContent = "Conectar a API Local";
+
+        const demo = crearDatosDemo();
+        // Pequeña variación viva en la lectura más reciente
+        demo.registros[0].polvo_pm10 = Number((58 + Math.random() * 45).toFixed(1));
+        demo.registros[0].ruido_db = Number((60 + Math.random() * 18).toFixed(1));
+        demo.registros[0].gas_voc = Number((22 + Math.random() * 28).toFixed(1));
+
+        ultimaListaRegistros = demo.registros;
+        ultimoResumen = demo.resumen;
+        ultimaListaEventos = demo.eventos;
+
+        renderKPIs(demo.registros, demo.resumen);
+        renderGraficas(demo.registros, demo.horas);
+        renderTablaRegistros();
+        renderEventos(demo.eventos);
+        return;
+      }
+
+      btnModeText.textContent = "Cambiar a Modo Demo";
+      try {
+        const [rReg, rRes, rHor, rEv] = await Promise.all([
+          fetch("/registros?n=25"),
+          fetch("/resumen"),
+          fetch("/horas"),
+          fetch("/eventos?n=15"),
+        ]);
+        if (!rReg.ok || !rRes.ok || !rHor.ok) throw new Error("HTTP " + rReg.status);
+
+        const registros = await rReg.json();
+        const resumen = await rRes.json();
+        const horas = await rHor.json();
+        const eventos = rEv.ok ? await rEv.json() : [];
+
+        banner.classList.add("hidden");
+        banner.classList.remove("flex");
+        actualizarBadgeConexion("ok", "API OK • BD MYSQL");
+
+        ultimaListaRegistros = registros;
+        ultimoResumen = resumen;
+        ultimaListaEventos = eventos;
+
+        renderKPIs(registros, resumen);
+        renderGraficas(registros, horas);
+        renderTablaRegistros();
+        renderEventos(eventos);
+      } catch (err) {
+        banner.classList.remove("hidden");
+        banner.classList.add("flex");
+        bannerText.textContent = `Sin conexión con la API (${err.message}). Reintentando cada 3 s...`;
+        actualizarBadgeConexion("err", "API DESCONECTADA");
+      }
+    }
+
+    // =========================================================================
+    // 7. EVENTOS DE INTERFAZ Y MICRO-INTERACCIONES
+    // =========================================================================
+    // Colapsar sidebar en escritorio
+    document.getElementById("btnCollapse").addEventListener("click", () => {
+      document.getElementById("sidebar").classList.toggle("collapsed");
+      setTimeout(() => {
+        chartLinea.resize();
+        chartBarras.resize();
+        chartDona.resize();
+      }, 320);
+    });
+
+    // Drawer móvil
+    const sidebarEl = document.getElementById("sidebar");
+    const overlayEl = document.getElementById("mobileOverlay");
+    function toggleMobileSidebar(open) {
+      if (open) {
+        sidebarEl.classList.remove("-translate-x-full");
+        overlayEl.classList.remove("hidden");
+      } else {
+        sidebarEl.classList.add("-translate-x-full");
+        overlayEl.classList.add("hidden");
+      }
+    }
+    document.getElementById("btnMobileMenu").addEventListener("click", () => toggleMobileSidebar(true));
+    overlayEl.addEventListener("click", () => toggleMobileSidebar(false));
+
+    // Activar enlace de navegación
+    document.querySelectorAll(".nav-item[data-nav]").forEach((link) => {
+      link.addEventListener("click", () => {
+        document.querySelectorAll(".nav-item[data-nav]").forEach((l) => {
+          l.className = "nav-item group flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent font-medium text-sm transition-all";
+        });
+        link.className = "nav-item active group flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-sky-500/15 text-sky-300 border border-sky-500/25 font-medium text-sm transition-all";
+        toggleMobileSidebar(false);
+      });
+    });
+
+    // Dropdown Notificaciones
+    const notifMenu = document.getElementById("notifMenu");
+    document.getElementById("btnNotif").addEventListener("click", (e) => {
+      e.stopPropagation();
+      notifMenu.classList.toggle("hidden");
+    });
+    document.addEventListener("click", (e) => {
+      if (!notifMenu.contains(e.target)) notifMenu.classList.add("hidden");
+    });
+
+    // Buscador en vivo
+    document.getElementById("searchInput").addEventListener("input", (e) => {
+      textoBusqueda = e.target.value;
+      renderTablaRegistros();
+    });
+
+    // Filtros de estado de la tabla
+    document.querySelectorAll(".filter-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        filtroEstado = btn.dataset.filter;
+        document.querySelectorAll(".filter-btn").forEach((b) => {
+          b.className = "filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-900/70 text-slate-400 hover:text-white border border-slate-800 transition";
+        });
+        btn.className = "filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/30 transition";
+        renderTablaRegistros();
+      });
+    });
+
+    // Selector de series de la gráfica de líneas
+    document.querySelectorAll(".series-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        serieActiva = btn.dataset.series;
+        document.querySelectorAll(".series-btn").forEach((b) => {
+          b.className = "series-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white transition";
+        });
+        btn.className = "series-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-sky-500/20 text-sky-300 transition";
+        renderGraficas(ultimaListaRegistros, ultimaListaHoras);
+      });
+    });
+
+    // Alternar Modo Demo / API en vivo
+    function toggleModoDemo() {
+      modoDemo = !modoDemo;
+      if (!modoDemo) cargarProyecto();
+      actualizar();
+    }
+    document.getElementById("btnToggleMode").addEventListener("click", toggleModoDemo);
+    document.getElementById("btnBannerDemo").addEventListener("click", () => {
+      modoDemo = true;
+      actualizar();
+    });
+
+    // Botón refresco manual con giro de icono
+    document.getElementById("btnRefreshNow").addEventListener("click", () => {
+      const icon = document.getElementById("iconRefresh");
+      icon.classList.add("animate-spin");
+      actualizar().finally(() => setTimeout(() => icon.classList.remove("animate-spin"), 450));
+    });
+
+    // Exportar CSV de la vista actual
+    document.getElementById("btnExportCsv").addEventListener("click", () => {
+      if (!ultimaListaRegistros.length) return;
+      const cab = ["id", "fecha", "polvo_pm10", "gas_voc", "ruido_db", "panico", "zona"];
+      const lineas = [cab.join(",")].concat(
+        ultimaListaRegistros.map((r) => cab.map((c) => JSON.stringify(r[c] ?? "")).join(","))
+      );
+      const blob = new Blob([lineas.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "ecoobra_telemetria.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    // Inicializar iconos Lucide y arrancar ciclo
+    lucide.createIcons();
+    cargarProyecto().then(actualizar);
+    setInterval(actualizar, 3000);
   </script>
 </body>
 </html>

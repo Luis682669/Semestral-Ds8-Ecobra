@@ -33,7 +33,7 @@ try:
     )
 
     r = requests.get(URL + "/registros/ultimo", timeout=5)
-    comprobar("GET /registros/ultimo en base vacia devuelve 404", r.status_code == 404, "recibido %s (vacia registros si ya tenia datos)" % r.status_code)
+    comprobar("GET /registros/ultimo en base vacia devuelve 404", r.status_code == 404, "recibido %s" % r.status_code)
 
     r = requests.post(URL + "/registros", json=proyecto.EJEMPLO, timeout=5)
     comprobar("POST /registros sin clave devuelve 401", r.status_code == 401, str(r.status_code))
@@ -50,7 +50,7 @@ try:
     comprobar("POST /registros sin campo obligatorio devuelve 400", r.status_code == 400, str(r.status_code))
 
     fuera_rango = dict(proyecto.EJEMPLO)
-    fuera_rango[proyecto.CAMPO_PRINCIPAL] = (campo_principal.get("maximo", 100) + 9999)
+    fuera_rango[proyecto.CAMPO_PRINCIPAL] = campo_principal.get("maximo", 100) + 9999
     r = requests.post(URL + "/registros", json=fuera_rango, headers=HEADERS, timeout=5)
     comprobar("POST /registros fuera de rango devuelve 400", r.status_code == 400, str(r.status_code))
 
